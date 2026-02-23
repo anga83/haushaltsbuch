@@ -532,7 +532,7 @@
           try {
             const text = await file.text();
             const parsed = JSON.parse(text);
-            const next = normalizeState(parsed);
+            const next = normalizeState(parsed, { fallbackBuckets: state.schema?.buckets });
             state = next;
             saveState();
             closeCellModal();
@@ -1533,10 +1533,18 @@
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       }
 
-      function normalizeState(candidate) {
+      function normalizeState(candidate, options = {}) {
         if (!candidate || typeof candidate !== "object") {
           return clone(defaultState);
         }
+
+        const fallbackBuckets = Array.isArray(options.fallbackBuckets) && options.fallbackBuckets.length > 0 ? options.fallbackBuckets : null;
+        const months = normalizeMonths(candidate.months);
+        const normalizedBuckets = reconcileSchemaWithMonthEntries(
+          normalizeBuckets(candidate.schema?.buckets, fallbackBuckets),
+          months,
+          fallbackBuckets,
+        );
 
         const normalized = {
           ...clone(defaultState),
@@ -1545,20 +1553,23 @@
           schema: {
             ...clone(defaultState.schema),
             ...(candidate.schema || {}),
-            buckets: normalizeBuckets(candidate.schema?.buckets),
+            buckets: normalizedBuckets,
           },
-          months: normalizeMonths(candidate.months),
+          months,
         };
 
         if (!Array.isArray(normalized.schema.buckets) || normalized.schema.buckets.length === 0) {
-          normalized.schema.buckets = clone(defaultState.schema.buckets);
+          normalized.schema.buckets = normalizeBuckets([], fallbackBuckets);
         }
 
         return normalized;
       }
 
-      function normalizeBuckets(inputBuckets) {
+      function normalizeBuckets(inputBuckets, fallbackBuckets = null) {
         if (!Array.isArray(inputBuckets) || inputBuckets.length === 0) {
+          if (Array.isArray(fallbackBuckets) && fallbackBuckets.length > 0) {
+            return clone(fallbackBuckets);
+          }
           return clone(defaultState.schema.buckets);
         }
 
@@ -1598,16 +1609,25 @@
         if (!inputMonths || typeof inputMonths !== "object") return {};
 
         const months = {};
-        for (const [monthKey, monthData] of Object.entries(inputMonths)) {
-          if (!/^\d{4}-\d{2}$/.test(monthKey)) continue;
+        for (const [rawMonthKey, monthData] of Object.entries(inputMonths)) {
+          const monthKey = normalizeMonthKey(rawMonthKey);
+          if (!monthKey) continue;
 
-          const entriesBySubcategoryId = {};
+          if (!months[monthKey]) {
+            months[monthKey] = {
+              ...(monthData || {}),
+              monthKey,
+              entriesBySubcategoryId: {},
+            };
+          }
+
+          const entriesBySubcategoryId = months[monthKey].entriesBySubcategoryId;
           const rawMap = monthData?.entriesBySubcategoryId;
 
           if (rawMap && typeof rawMap === "object") {
             for (const [subcategoryId, entries] of Object.entries(rawMap)) {
               if (!Array.isArray(entries)) continue;
-              entriesBySubcategoryId[subcategoryId] = entries
+              const normalizedEntries = entries
                 .filter((entry) => entry && typeof entry === "object")
                 .map((entry) => ({
                   ...entry,
@@ -1617,17 +1637,129 @@
                   createdAt: stringOrFallback(entry.createdAt, new Date().toISOString()),
                   updatedAt: stringOrFallback(entry.updatedAt, new Date().toISOString()),
                 }));
+
+              if (!Array.isArray(entriesBySubcategoryId[subcategoryId])) {
+                entriesBySubcategoryId[subcategoryId] = [];
+              }
+              entriesBySubcategoryId[subcategoryId].push(...normalizedEntries);
             }
           }
-
-          months[monthKey] = {
-            ...(monthData || {}),
-            monthKey,
-            entriesBySubcategoryId,
-          };
         }
 
         return months;
+      }
+
+      function reconcileSchemaWithMonthEntries(baseBuckets, months, fallbackBuckets = null) {
+        const buckets = clone(Array.isArray(baseBuckets) ? baseBuckets : []);
+        const knownSubcategoryIds = new Set();
+
+        for (const bucket of buckets) {
+          if (!Array.isArray(bucket?.categories)) continue;
+          for (const category of bucket.categories) {
+            if (!Array.isArray(category?.subcategories)) continue;
+            for (const subcategory of category.subcategories) {
+              if (typeof subcategory?.id === "string" && subcategory.id.trim()) {
+                knownSubcategoryIds.add(subcategory.id);
+              }
+            }
+          }
+        }
+
+        const neededSubcategoryIds = new Set();
+        for (const monthData of Object.values(months || {})) {
+          const map = monthData?.entriesBySubcategoryId;
+          if (!map || typeof map !== "object") continue;
+          for (const [subcategoryId, entries] of Object.entries(map)) {
+            if (Array.isArray(entries) && entries.length > 0) {
+              neededSubcategoryIds.add(subcategoryId);
+            }
+          }
+        }
+
+        if (neededSubcategoryIds.size === 0) return buckets;
+
+        const fallbackIndex = buildSubcategoryPathIndex(fallbackBuckets);
+
+        for (const subcategoryId of neededSubcategoryIds) {
+          if (knownSubcategoryIds.has(subcategoryId)) continue;
+
+          const fallback = fallbackIndex.get(subcategoryId);
+          if (!fallback) continue;
+
+          let bucket = buckets.find((item) => item.id === fallback.bucketId);
+          if (!bucket) {
+            bucket = {
+              id: fallback.bucketId,
+              title: fallback.bucketTitle,
+              kind: fallback.bucketKind,
+              categories: [],
+            };
+            buckets.push(bucket);
+          }
+
+          if (!Array.isArray(bucket.categories)) {
+            bucket.categories = [];
+          }
+
+          let category = bucket.categories.find((item) => item.id === fallback.categoryId);
+          if (!category) {
+            category = {
+              id: fallback.categoryId,
+              title: fallback.categoryTitle,
+              subcategories: [],
+            };
+            bucket.categories.push(category);
+          }
+
+          if (!Array.isArray(category.subcategories)) {
+            category.subcategories = [];
+          }
+
+          if (!category.subcategories.some((item) => item.id === subcategoryId)) {
+            category.subcategories.push({
+              id: subcategoryId,
+              title: fallback.subcategoryTitle,
+            });
+            knownSubcategoryIds.add(subcategoryId);
+          }
+        }
+
+        return buckets;
+      }
+
+      function buildSubcategoryPathIndex(buckets) {
+        const index = new Map();
+        if (!Array.isArray(buckets)) return index;
+
+        for (const bucket of buckets) {
+          if (!Array.isArray(bucket?.categories)) continue;
+          for (const category of bucket.categories) {
+            if (!Array.isArray(category?.subcategories)) continue;
+            for (const subcategory of category.subcategories) {
+              if (typeof subcategory?.id !== "string" || !subcategory.id.trim()) continue;
+              index.set(subcategory.id, {
+                bucketId: stringOrFallback(bucket?.id, uid("bucket_fallback")),
+                bucketTitle: stringOrFallback(bucket?.title, "Importierter Bereich"),
+                bucketKind: stringOrFallback(bucket?.kind, "custom"),
+                categoryId: stringOrFallback(category?.id, uid("cat_fallback")),
+                categoryTitle: stringOrFallback(category?.title, "Importierte Kategorie"),
+                subcategoryTitle: stringOrFallback(subcategory?.title, "Importierte Unterkategorie"),
+              });
+            }
+          }
+        }
+
+        return index;
+      }
+
+      function normalizeMonthKey(monthKey) {
+        const match = /^(\d{4})-(\d{1,2})$/.exec(String(monthKey || "").trim());
+        if (!match) return null;
+
+        const month = Number(match[2]);
+        if (!Number.isInteger(month) || month < 1 || month > 12) return null;
+
+        return `${match[1]}-${String(month).padStart(2, "0")}`;
       }
 
       function stringOrFallback(value, fallback) {
