@@ -60,6 +60,16 @@
 
           <div class="flex flex-wrap items-center gap-2">
             <button
+              id="viewToggle"
+              class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
+              type="button"
+            >
+              <i data-lucide="layout-dashboard" class="mr-1 inline-block h-4 w-4"></i>Jahresübersicht
+            </button>
+
+            <div class="h-7 w-px bg-slate-200"></div>
+
+            <button
               id="monthPrev"
               class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
               type="button"
@@ -121,7 +131,7 @@
       <main class="flex-1 space-y-5">
         <section id="cards" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"></section>
 
-        <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft">
+        <section id="monthView" class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft">
           <div class="overflow-x-auto">
             <table class="min-w-full border-collapse">
               <thead>
@@ -131,6 +141,30 @@
                 </tr>
               </thead>
               <tbody id="budgetBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="yearView" class="hidden overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft">
+          <div class="border-b border-slate-200 bg-slate-50 px-4 py-3">
+            <h2 id="yearHeadline" class="text-sm font-black uppercase tracking-wide text-slate-700"></h2>
+            <p class="text-xs text-slate-500">Vergleich der Monate für schnelle Trend-Analyse im Jahresverlauf.</p>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="min-w-full border-collapse">
+              <thead>
+                <tr class="border-b border-slate-200 bg-slate-50">
+                  <th class="px-4 py-3 text-left text-xs font-bold uppercase tracking-wide text-slate-500">Monat</th>
+                  <th class="px-4 py-3 text-right text-xs font-bold uppercase tracking-wide text-slate-500">Einnahmen</th>
+                  <th class="px-4 py-3 text-right text-xs font-bold uppercase tracking-wide text-slate-500">Fix</th>
+                  <th class="px-4 py-3 text-right text-xs font-bold uppercase tracking-wide text-slate-500">Variabel</th>
+                  <th class="px-4 py-3 text-right text-xs font-bold uppercase tracking-wide text-slate-500">Ausgaben</th>
+                  <th class="px-4 py-3 text-right text-xs font-bold uppercase tracking-wide text-slate-500">Überschuss</th>
+                  <th class="px-4 py-3 text-right text-xs font-bold uppercase tracking-wide text-slate-500">Δ Ausgaben</th>
+                  <th class="px-4 py-3 text-right text-xs font-bold uppercase tracking-wide text-slate-500">Δ Überschuss</th>
+                </tr>
+              </thead>
+              <tbody id="yearBody"></tbody>
             </table>
           </div>
         </section>
@@ -210,6 +244,10 @@
       const fmtMonthLong = new Intl.DateTimeFormat("de-DE", {
         year: "numeric",
         month: "long",
+      });
+
+      const fmtMonthShort = new Intl.DateTimeFormat("de-DE", {
+        month: "short",
       });
 
       const fmtDateTime = new Intl.DateTimeFormat("de-DE", {
@@ -331,6 +369,7 @@
 
       const ui = {
         monthKey: currentMonthKey(),
+        viewMode: "month",
         activeCell: null,
         editingEntryId: null,
       };
@@ -338,9 +377,14 @@
       let state = loadState();
 
       const budgetBody = document.getElementById("budgetBody");
+      const monthView = document.getElementById("monthView");
+      const yearView = document.getElementById("yearView");
       const cards = document.getElementById("cards");
       const monthPicker = document.getElementById("monthPicker");
       const monthHeadline = document.getElementById("monthHeadline");
+      const yearHeadline = document.getElementById("yearHeadline");
+      const yearBody = document.getElementById("yearBody");
+      const viewToggle = document.getElementById("viewToggle");
       const cellModal = document.getElementById("cellModal");
       const cellModalTitle = document.getElementById("cellModalTitle");
       const cellModalSubtitle = document.getElementById("cellModalSubtitle");
@@ -357,6 +401,12 @@
       render();
 
       function wireEvents() {
+        viewToggle.addEventListener("click", () => {
+          ui.viewMode = ui.viewMode === "month" ? "year" : "month";
+          closeCellModal();
+          render();
+        });
+
         document.getElementById("monthPrev").addEventListener("click", () => {
           ui.monthKey = shiftMonth(ui.monthKey, -1);
           render();
@@ -401,6 +451,18 @@
             entryAmount.value = String(entry.amount);
             entryComment.value = entry.comment || "";
             renderEntryFormHint();
+            return;
+          }
+
+          const copyPrevBtn = event.target.closest("button[data-action='copy-prev-entry']");
+          if (copyPrevBtn) {
+            copyEntryFromPreviousMonth(copyPrevBtn.dataset.entryId);
+            return;
+          }
+
+          const copyAllPrevBtn = event.target.closest("button[data-action='copy-all-prev']");
+          if (copyAllPrevBtn) {
+            copyAllEntriesFromPreviousMonth();
             return;
           }
 
@@ -496,17 +558,49 @@
       function render() {
         monthPicker.value = ui.monthKey;
         monthHeadline.textContent = humanMonth(ui.monthKey);
+        renderViewMode();
 
         const totals = computeTotals(ui.monthKey);
-        renderCards(totals);
-        renderTable(totals);
+        if (ui.viewMode === "month") {
+          renderCards(totals);
+          renderTable(totals);
+        } else {
+          const yearOverview = computeYearOverview(yearFromMonthKey(ui.monthKey));
+          renderYearCards(yearOverview);
+          renderYearTable(yearOverview);
+        }
+
         renderStructureDrawer();
 
-        if (ui.activeCell) {
+        if (ui.activeCell && ui.viewMode === "month") {
           renderCellModal();
+        } else if (ui.viewMode !== "month") {
+          closeCellModal();
         }
 
         if (window.lucide) window.lucide.createIcons();
+      }
+
+      function renderViewMode() {
+        const isYear = ui.viewMode === "year";
+
+        viewToggle.innerHTML = isYear
+          ? '<i data-lucide="table" class="mr-1 inline-block h-4 w-4"></i>Monatsansicht'
+          : '<i data-lucide="layout-dashboard" class="mr-1 inline-block h-4 w-4"></i>Jahresübersicht';
+
+        viewToggle.classList.toggle("bg-slate-900", isYear);
+        viewToggle.classList.toggle("border-slate-900", isYear);
+        viewToggle.classList.toggle("text-white", isYear);
+        viewToggle.classList.toggle("bg-white", !isYear);
+        viewToggle.classList.toggle("border-slate-200", !isYear);
+        viewToggle.classList.toggle("text-slate-700", !isYear);
+        viewToggle.classList.toggle("hover:bg-slate-800", isYear);
+        viewToggle.classList.toggle("hover:border-slate-900", isYear);
+        viewToggle.classList.toggle("hover:bg-slate-50", !isYear);
+        viewToggle.classList.toggle("hover:border-slate-300", !isYear);
+
+        monthView.classList.toggle("hidden", isYear);
+        yearView.classList.toggle("hidden", !isYear);
       }
 
       function renderCards(totals) {
@@ -547,6 +641,87 @@
           `,
           )
           .join("");
+      }
+
+      function renderYearCards(yearOverview) {
+        const cardData = [
+          {
+            title: "Einnahmen im Jahr",
+            value: fmtCurrency.format(yearOverview.incomeSum),
+            color: "from-emerald-500 to-teal-500",
+            text: "text-emerald-700",
+          },
+          {
+            title: "Ausgaben im Jahr",
+            value: fmtCurrency.format(yearOverview.expenseSum),
+            color: "from-amber-500 to-orange-500",
+            text: "text-orange-700",
+          },
+          {
+            title: "Jahresüberschuss",
+            value: fmtCurrency.format(yearOverview.surplusSum),
+            color: yearOverview.surplusSum >= 0 ? "from-violet-500 to-indigo-500" : "from-rose-500 to-red-500",
+            text: yearOverview.surplusSum >= 0 ? "text-violet-700" : "text-rose-700",
+          },
+          {
+            title: "Ø Überschuss pro Monat",
+            value: fmtCurrency.format(yearOverview.averageSurplus),
+            color: "from-sky-500 to-cyan-500",
+            text: "text-sky-700",
+          },
+        ];
+
+        cards.innerHTML = cardData
+          .map(
+            (card) => `
+            <article class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+              <div class="mb-2 inline-flex rounded-full bg-gradient-to-r ${card.color} px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-white">${card.title}</div>
+              <p class="text-lg font-black ${card.text}">${escapeHtml(card.value)}</p>
+            </article>
+          `,
+          )
+          .join("");
+      }
+
+      function renderYearTable(yearOverview) {
+        yearHeadline.textContent = `Jahresübersicht ${yearOverview.year}`;
+
+        const rows = yearOverview.months.map((item) => {
+          const selectedClass = item.monthKey === ui.monthKey ? "bg-tide/10" : "";
+          const noDataClass = item.hasData ? "" : "text-slate-400";
+          const expenseDeltaClass =
+            item.expenseDelta == null ? "text-slate-400" : item.expenseDelta <= 0 ? "text-emerald-700" : "text-rose-700";
+          const surplusDeltaClass =
+            item.surplusDelta == null ? "text-slate-400" : item.surplusDelta >= 0 ? "text-emerald-700" : "text-rose-700";
+
+          return `
+            <tr class="border-b border-slate-100 ${selectedClass}">
+              <td class="px-4 py-2 text-sm font-semibold ${noDataClass}">${escapeHtml(item.label)}</td>
+              <td class="px-4 py-2 text-right text-sm font-semibold ${noDataClass}">${escapeHtml(fmtCurrency.format(item.totals.incomeTotal))}</td>
+              <td class="px-4 py-2 text-right text-sm font-semibold ${noDataClass}">${escapeHtml(fmtCurrency.format(item.totals.fixedTotal))}</td>
+              <td class="px-4 py-2 text-right text-sm font-semibold ${noDataClass}">${escapeHtml(fmtCurrency.format(item.totals.variableTotal))}</td>
+              <td class="px-4 py-2 text-right text-sm font-semibold ${noDataClass}">${escapeHtml(fmtCurrency.format(item.totals.expenseTotal))}</td>
+              <td class="px-4 py-2 text-right text-sm font-black ${item.totals.surplus >= 0 ? "text-emerald-700" : "text-rose-700"}">${escapeHtml(fmtCurrency.format(item.totals.surplus))}</td>
+              <td class="px-4 py-2 text-right text-sm font-semibold ${expenseDeltaClass}">${escapeHtml(item.expenseDelta == null ? "–" : signedCurrency(item.expenseDelta))}</td>
+              <td class="px-4 py-2 text-right text-sm font-semibold ${surplusDeltaClass}">${escapeHtml(item.surplusDelta == null ? "–" : signedCurrency(item.surplusDelta))}</td>
+            </tr>
+          `;
+        });
+
+        rows.push(`
+          <tr class="metric-row border-t border-slate-200 bg-slate-100 text-slate-900">
+            <td class="px-4 py-2 text-sm font-black">Jahressumme</td>
+            <td class="px-4 py-2 text-right text-sm font-black">${escapeHtml(fmtCurrency.format(yearOverview.incomeSum))}</td>
+            <td class="px-4 py-2 text-right text-sm font-black">${escapeHtml(fmtCurrency.format(yearOverview.fixedSum))}</td>
+            <td class="px-4 py-2 text-right text-sm font-black">${escapeHtml(fmtCurrency.format(yearOverview.variableSum))}</td>
+            <td class="px-4 py-2 text-right text-sm font-black">${escapeHtml(fmtCurrency.format(yearOverview.expenseSum))}</td>
+            <td class="px-4 py-2 text-right text-sm font-black ${yearOverview.surplusSum >= 0 ? "text-emerald-800" : "text-rose-800"}">${escapeHtml(fmtCurrency.format(yearOverview.surplusSum))}</td>
+            <td class="px-4 py-2 text-right text-xs text-slate-500">–</td>
+            <td class="px-4 py-2 text-right text-xs text-slate-500">–</td>
+          </tr>
+        `);
+
+        yearBody.innerHTML = rows.join("");
       }
 
       function renderTable(totals) {
@@ -717,14 +892,18 @@
         }
 
         const entries = getActiveCellEntries().slice().sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+        const previousMonthKey = shiftMonth(ui.monthKey, -1);
+        const previousEntries = getEntries(previousMonthKey, ui.activeCell.subcategoryId)
+          .slice()
+          .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
 
         cellModalTitle.textContent = `${meta.subcategory.title}`;
         cellModalSubtitle.textContent = `${meta.bucket.title} · ${meta.category.title} · ${humanMonth(ui.monthKey)}`;
 
-        if (entries.length === 0) {
-          entriesList.innerHTML = document.getElementById("entryEmptyTpl").innerHTML;
-        } else {
-          entriesList.innerHTML = entries
+        const currentEntriesHtml =
+          entries.length === 0
+            ? document.getElementById("entryEmptyTpl").innerHTML
+            : entries
             .map(
               (entry) => `
                 <article class="rounded-xl border border-slate-200 p-3">
@@ -759,7 +938,63 @@
               `,
             )
             .join("");
-        }
+
+        const previousEntriesHtml =
+          previousEntries.length === 0
+            ? `<div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500">Keine Einträge im Vormonat (${escapeHtml(humanMonth(previousMonthKey))}).</div>`
+            : previousEntries
+                .map(
+                  (entry) => `
+                    <article class="rounded-xl border border-teal-200 bg-teal-50/50 p-3">
+                      <div class="flex items-start justify-between gap-3">
+                        <div>
+                          <p class="text-sm font-black text-slate-900">${fmtCurrency.format(entry.amount)}</p>
+                          <p class="mt-1 text-sm text-slate-600">${entry.comment ? escapeHtml(entry.comment) : "<span class='italic text-slate-400'>Ohne Kommentar</span>"}</p>
+                          <p class="mt-1 text-xs text-slate-400">Quelle: ${escapeHtml(humanMonth(previousMonthKey))}</p>
+                        </div>
+                        <button
+                          data-action="copy-prev-entry"
+                          data-entry-id="${escapeHtml(entry.id)}"
+                          class="rounded-lg border border-teal-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-teal-700 hover:bg-teal-100"
+                          type="button"
+                          title="In den aktuellen Monat kopieren"
+                        >
+                          <i data-lucide="copy" class="mr-1 inline h-3.5 w-3.5"></i>Übernehmen
+                        </button>
+                      </div>
+                    </article>
+                  `,
+                )
+                .join("");
+
+        const copyAllButton =
+          previousEntries.length > 0
+            ? `
+              <button
+                data-action="copy-all-prev"
+                type="button"
+                class="rounded-lg border border-teal-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-teal-700 hover:bg-teal-100"
+              >
+                <i data-lucide="copy" class="mr-1 inline h-3.5 w-3.5"></i>Alle übernehmen
+              </button>
+            `
+            : "";
+
+        entriesList.innerHTML = `
+          <section>
+            <div class="mb-2 flex items-center justify-between">
+              <p class="text-xs font-black uppercase tracking-wider text-slate-500">Aktueller Monat</p>
+            </div>
+            <div class="space-y-2">${currentEntriesHtml}</div>
+          </section>
+          <section class="mt-4 border-t border-slate-200 pt-4">
+            <div class="mb-2 flex items-center justify-between gap-3">
+              <p class="text-xs font-black uppercase tracking-wider text-slate-500">Vormonat (${escapeHtml(humanMonth(previousMonthKey))})</p>
+              ${copyAllButton}
+            </div>
+            <div class="space-y-2">${previousEntriesHtml}</div>
+          </section>
+        `;
 
         renderEntryFormHint();
         openCellModalDom();
@@ -858,6 +1093,57 @@
         ui.editingEntryId = null;
         entryAmount.value = "";
         entryComment.value = "";
+
+        saveState();
+        render();
+      }
+
+      function copyEntryFromPreviousMonth(entryId) {
+        if (!ui.activeCell) return;
+
+        const previousMonthKey = shiftMonth(ui.monthKey, -1);
+        const source = getEntries(previousMonthKey, ui.activeCell.subcategoryId).find((entry) => entry.id === entryId);
+        if (!source) return;
+
+        const now = new Date().toISOString();
+        const target = getEntriesMutable(ui.monthKey, ui.activeCell.subcategoryId);
+        ui.editingEntryId = null;
+        entryAmount.value = "";
+        entryComment.value = "";
+        target.push({
+          id: uid("entry"),
+          amount: Number(source.amount || 0),
+          comment: typeof source.comment === "string" ? source.comment : "",
+          createdAt: now,
+          updatedAt: now,
+        });
+
+        saveState();
+        render();
+      }
+
+      function copyAllEntriesFromPreviousMonth() {
+        if (!ui.activeCell) return;
+
+        const previousMonthKey = shiftMonth(ui.monthKey, -1);
+        const sourceEntries = getEntries(previousMonthKey, ui.activeCell.subcategoryId);
+        if (sourceEntries.length === 0) return;
+
+        const now = new Date().toISOString();
+        const target = getEntriesMutable(ui.monthKey, ui.activeCell.subcategoryId);
+        ui.editingEntryId = null;
+        entryAmount.value = "";
+        entryComment.value = "";
+
+        for (const source of sourceEntries) {
+          target.push({
+            id: uid("entry"),
+            amount: Number(source.amount || 0),
+            comment: typeof source.comment === "string" ? source.comment : "",
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
 
         saveState();
         render();
@@ -989,6 +1275,45 @@
           surplus,
           fixedShareOfExpenses: expenseTotal > 0 ? fixedTotal / expenseTotal : 0,
           variableShareOfExpenses: expenseTotal > 0 ? variableTotal / expenseTotal : 0,
+        };
+      }
+
+      function computeYearOverview(year) {
+        const months = [];
+        let previous = null;
+
+        for (let month = 1; month <= 12; month += 1) {
+          const monthKey = `${year}-${String(month).padStart(2, "0")}`;
+          const totals = computeTotals(monthKey);
+          const hasData = totals.incomeTotal !== 0 || totals.expenseTotal !== 0;
+
+          months.push({
+            monthKey,
+            label: shortMonthLabel(monthKey),
+            totals,
+            hasData,
+            expenseDelta: previous ? totals.expenseTotal - previous.expenseTotal : null,
+            surplusDelta: previous ? totals.surplus - previous.surplus : null,
+          });
+
+          previous = totals;
+        }
+
+        const incomeSum = months.reduce((sum, item) => sum + item.totals.incomeTotal, 0);
+        const fixedSum = months.reduce((sum, item) => sum + item.totals.fixedTotal, 0);
+        const variableSum = months.reduce((sum, item) => sum + item.totals.variableTotal, 0);
+        const expenseSum = months.reduce((sum, item) => sum + item.totals.expenseTotal, 0);
+        const surplusSum = months.reduce((sum, item) => sum + item.totals.surplus, 0);
+
+        return {
+          year,
+          months,
+          incomeSum,
+          fixedSum,
+          variableSum,
+          expenseSum,
+          surplusSum,
+          averageSurplus: surplusSum / 12,
         };
       }
 
@@ -1329,9 +1654,25 @@
         return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
       }
 
+      function yearFromMonthKey(monthKey) {
+        return Number(monthKey.split("-")[0]);
+      }
+
       function humanMonth(monthKey) {
         const [year, month] = monthKey.split("-").map(Number);
         return fmtMonthLong.format(new Date(year, month - 1, 1));
+      }
+
+      function shortMonthLabel(monthKey) {
+        const [year, month] = monthKey.split("-").map(Number);
+        return fmtMonthShort.format(new Date(year, month - 1, 1));
+      }
+
+      function signedCurrency(value) {
+        const amount = fmtCurrency.format(Math.abs(Number(value) || 0));
+        if (value > 0) return `+${amount}`;
+        if (value < 0) return `-${amount}`;
+        return fmtCurrency.format(0);
       }
 
       function escapeHtml(value) {
