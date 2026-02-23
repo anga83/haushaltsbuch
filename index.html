@@ -1,0 +1,1355 @@
+<!DOCTYPE html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Haushaltsbuch</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              ink: "#111827",
+              tide: "#0d9488",
+              skyline: "#0f766e",
+              paper: "#f8fafc",
+            },
+            boxShadow: {
+              soft: "0 10px 35px -20px rgba(2, 6, 23, 0.6)",
+            },
+          },
+        },
+      };
+    </script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <style>
+      body {
+        background:
+          radial-gradient(circle at 10% 10%, rgba(20, 184, 166, 0.14), transparent 42%),
+          radial-gradient(circle at 90% 90%, rgba(13, 148, 136, 0.12), transparent 46%),
+          #f8fafc;
+      }
+
+      .grid-label {
+        background: linear-gradient(90deg, rgba(15, 118, 110, 0.08), transparent);
+      }
+
+      .metric-row {
+        background: rgba(15, 118, 110, 0.08);
+      }
+
+      .section-row {
+        background: linear-gradient(120deg, #0f766e, #14b8a6);
+      }
+
+      .drawer-scroll {
+        scrollbar-width: thin;
+      }
+    </style>
+  </head>
+  <body class="min-h-screen text-ink">
+    <div class="mx-auto flex min-h-screen w-full max-w-7xl flex-col px-4 py-6 sm:px-6 lg:px-8">
+      <header class="mb-5 rounded-2xl border border-teal-100 bg-white/90 p-4 shadow-soft backdrop-blur">
+        <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <h1 class="text-2xl font-black tracking-tight text-slate-900">Haushaltsbuch</h1>
+            <p class="text-sm text-slate-600">Einträge pro Monat, flexibel nach Kategorien und Unterkategorien.</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              id="monthPrev"
+              class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
+              type="button"
+            >
+              <i data-lucide="chevron-left" class="mr-1 inline-block h-4 w-4"></i>Vorheriger Monat
+            </button>
+
+            <input
+              id="monthPicker"
+              type="month"
+              class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm"
+            />
+
+            <button
+              id="monthNext"
+              class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
+              type="button"
+            >
+              Nächster Monat<i data-lucide="chevron-right" class="ml-1 inline-block h-4 w-4"></i>
+            </button>
+
+            <div class="h-7 w-px bg-slate-200"></div>
+
+            <button
+              id="openStructure"
+              class="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
+              type="button"
+            >
+              <i data-lucide="settings-2" class="mr-1 inline-block h-4 w-4"></i>Struktur
+            </button>
+
+            <button
+              id="exportJson"
+              class="rounded-lg bg-tide px-3 py-2 text-sm font-semibold text-white transition hover:bg-skyline"
+              type="button"
+            >
+              <i data-lucide="download" class="mr-1 inline-block h-4 w-4"></i>JSON Export
+            </button>
+
+            <button
+              id="exportXlsx"
+              class="rounded-lg border border-tide/35 bg-white px-3 py-2 text-sm font-semibold text-tide transition hover:bg-tide/5"
+              type="button"
+            >
+              <i data-lucide="file-spreadsheet" class="mr-1 inline-block h-4 w-4"></i>XLSX Export
+            </button>
+
+            <label
+              for="importJsonInput"
+              class="cursor-pointer rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
+            >
+              <i data-lucide="upload" class="mr-1 inline-block h-4 w-4"></i>JSON Import
+            </label>
+            <input id="importJsonInput" type="file" accept="application/json,.json" class="hidden" />
+          </div>
+        </div>
+      </header>
+
+      <main class="flex-1 space-y-5">
+        <section id="cards" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"></section>
+
+        <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft">
+          <div class="overflow-x-auto">
+            <table class="min-w-full border-collapse">
+              <thead>
+                <tr class="border-b border-slate-200 bg-slate-50">
+                  <th class="px-4 py-3 text-left text-xs font-bold uppercase tracking-wide text-slate-500">Kategorie</th>
+                  <th id="monthHeadline" class="px-4 py-3 text-right text-xs font-bold uppercase tracking-wide text-slate-500"></th>
+                </tr>
+              </thead>
+              <tbody id="budgetBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div id="cellModal" class="pointer-events-none fixed inset-0 z-40 hidden items-end justify-center bg-slate-900/40 p-4 sm:items-center">
+      <div class="pointer-events-auto w-full max-w-2xl rounded-2xl border border-slate-200 bg-white shadow-soft">
+        <div class="flex items-center justify-between border-b border-slate-200 p-4">
+          <div>
+            <h2 id="cellModalTitle" class="text-lg font-extrabold text-slate-900"></h2>
+            <p id="cellModalSubtitle" class="text-sm text-slate-600"></p>
+          </div>
+          <button id="closeCellModal" class="rounded-lg border border-slate-200 p-2 text-slate-500 transition hover:bg-slate-50" type="button">
+            <i data-lucide="x" class="h-4 w-4"></i>
+          </button>
+        </div>
+
+        <div class="max-h-[60vh] overflow-y-auto p-4">
+          <div id="entriesList" class="space-y-2"></div>
+        </div>
+
+        <div class="border-t border-slate-200 p-4">
+          <div class="grid gap-2 sm:grid-cols-[1fr,2fr,auto]">
+            <input
+              id="entryAmount"
+              type="number"
+              step="0.01"
+              placeholder="Betrag in €"
+              class="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold"
+            />
+            <input
+              id="entryComment"
+              type="text"
+              placeholder="Kommentar (optional)"
+              class="rounded-lg border border-slate-200 px-3 py-2 text-sm"
+            />
+            <button id="saveEntryBtn" type="button" class="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white transition hover:bg-slate-800">
+              Speichern
+            </button>
+          </div>
+          <p id="entryFormHint" class="mt-2 text-xs text-slate-500"></p>
+        </div>
+      </div>
+    </div>
+
+    <div id="structureDrawer" class="pointer-events-none fixed inset-0 z-30 hidden bg-slate-900/35">
+      <div class="absolute inset-y-0 right-0 w-full max-w-2xl translate-x-full bg-white shadow-2xl transition-transform duration-300" id="structurePanel">
+        <div class="flex items-center justify-between border-b border-slate-200 p-4">
+          <div>
+            <h2 class="text-lg font-extrabold text-slate-900">Struktur bearbeiten</h2>
+            <p class="text-sm text-slate-600">Kategorien und Unterkategorien flexibel anpassen.</p>
+          </div>
+          <button id="closeStructure" class="rounded-lg border border-slate-200 p-2 text-slate-500 transition hover:bg-slate-50" type="button">
+            <i data-lucide="x" class="h-4 w-4"></i>
+          </button>
+        </div>
+
+        <div id="structureContent" class="drawer-scroll h-[calc(100%-73px)] overflow-y-auto p-4"></div>
+      </div>
+    </div>
+
+    <template id="entryEmptyTpl">
+      <div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500">Noch keine Einträge für diese Zelle.</div>
+    </template>
+
+    <script>
+      const STORAGE_KEY = "haushaltsbuch_v1";
+      const STATE_VERSION = 1;
+
+      const fmtCurrency = new Intl.NumberFormat("de-DE", {
+        style: "currency",
+        currency: "EUR",
+        maximumFractionDigits: 2,
+      });
+
+      const fmtMonthLong = new Intl.DateTimeFormat("de-DE", {
+        year: "numeric",
+        month: "long",
+      });
+
+      const fmtDateTime = new Intl.DateTimeFormat("de-DE", {
+        dateStyle: "medium",
+        timeStyle: "short",
+      });
+
+      const defaultState = {
+        version: STATE_VERSION,
+        createdAt: new Date().toISOString(),
+        schema: {
+          buckets: [
+            {
+              id: "income",
+              title: "Einkommen",
+              kind: "income",
+              categories: [
+                {
+                  id: "cat_income_main",
+                  title: "Einkommen",
+                  subcategories: [{ id: "sub_income_netto", title: "Nettogehalt" }],
+                },
+              ],
+            },
+            {
+              id: "fixed",
+              title: "Fixe Ausgaben",
+              kind: "expense_fixed",
+              categories: [
+                {
+                  id: "cat_fixed_housing",
+                  title: "Wohnen",
+                  subcategories: [{ id: "sub_fixed_phone_internet", title: "Telefon & Internet" }],
+                },
+                {
+                  id: "cat_fixed_insurance",
+                  title: "Versicherungen",
+                  subcategories: [
+                    { id: "sub_fixed_liability", title: "Haftpflicht" },
+                    { id: "sub_fixed_household", title: "Hausrat" },
+                    { id: "sub_fixed_disability", title: "Berufsunfähigkeit" },
+                    { id: "sub_fixed_dental", title: "Zahnzusatz" },
+                  ],
+                },
+                {
+                  id: "cat_fixed_finance",
+                  title: "Finanzausgaben",
+                  subcategories: [
+                    { id: "sub_fixed_etf", title: "ETF Sparpläne" },
+                    { id: "sub_fixed_single_invest", title: "Einzelinvestition" },
+                    { id: "sub_fixed_bitcoin", title: "Bitcoin" },
+                    { id: "sub_fixed_pocket", title: "Tagesgeld-Pocket" },
+                  ],
+                },
+                {
+                  id: "cat_fixed_mobility",
+                  title: "Mobilität (fix)",
+                  subcategories: [
+                    { id: "sub_fixed_lease", title: "Leasingrate" },
+                    { id: "sub_fixed_ticket", title: "Monatstickets" },
+                  ],
+                },
+                {
+                  id: "cat_fixed_contracts",
+                  title: "Sonstige Verträge",
+                  subcategories: [
+                    { id: "sub_fixed_phone", title: "Handy" },
+                    { id: "sub_fixed_streaming", title: "Streaming" },
+                  ],
+                },
+              ],
+            },
+            {
+              id: "variable",
+              title: "Variable Ausgaben",
+              kind: "expense_variable",
+              categories: [
+                {
+                  id: "cat_var_life",
+                  title: "Lebenshaltung",
+                  subcategories: [
+                    { id: "sub_var_groceries", title: "Lebensmitteleinkäufe" },
+                    { id: "sub_var_clothing", title: "Kleidung" },
+                    { id: "sub_var_other_life", title: "Sonstiges (z.B. Medikamente)" },
+                  ],
+                },
+                {
+                  id: "cat_var_mobility",
+                  title: "Mobilität (variabel)",
+                  subcategories: [
+                    { id: "sub_var_fuel", title: "Tanken" },
+                    { id: "sub_var_repair", title: "Instandhaltung" },
+                    { id: "sub_var_taxi", title: "Taxi / Einzelfahrkarten" },
+                  ],
+                },
+                {
+                  id: "cat_var_entertainment",
+                  title: "Entertainment",
+                  subcategories: [
+                    { id: "sub_var_going_out", title: "Ausgehen (Essen / Kino etc.)" },
+                    { id: "sub_var_fun", title: "Unterhaltung" },
+                  ],
+                },
+                {
+                  id: "cat_var_other",
+                  title: "Sonstige",
+                  subcategories: [
+                    { id: "sub_var_gifts", title: "Geschenke" },
+                    { id: "sub_var_donations", title: "Spenden" },
+                    { id: "sub_var_n26", title: "Umbuchung auf N26" },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+        months: {},
+      };
+
+      const ui = {
+        monthKey: currentMonthKey(),
+        activeCell: null,
+        editingEntryId: null,
+      };
+
+      let state = loadState();
+
+      const budgetBody = document.getElementById("budgetBody");
+      const cards = document.getElementById("cards");
+      const monthPicker = document.getElementById("monthPicker");
+      const monthHeadline = document.getElementById("monthHeadline");
+      const cellModal = document.getElementById("cellModal");
+      const cellModalTitle = document.getElementById("cellModalTitle");
+      const cellModalSubtitle = document.getElementById("cellModalSubtitle");
+      const entriesList = document.getElementById("entriesList");
+      const entryAmount = document.getElementById("entryAmount");
+      const entryComment = document.getElementById("entryComment");
+      const entryFormHint = document.getElementById("entryFormHint");
+      const saveEntryBtn = document.getElementById("saveEntryBtn");
+      const structureDrawer = document.getElementById("structureDrawer");
+      const structurePanel = document.getElementById("structurePanel");
+      const structureContent = document.getElementById("structureContent");
+
+      wireEvents();
+      render();
+
+      function wireEvents() {
+        document.getElementById("monthPrev").addEventListener("click", () => {
+          ui.monthKey = shiftMonth(ui.monthKey, -1);
+          render();
+        });
+
+        document.getElementById("monthNext").addEventListener("click", () => {
+          ui.monthKey = shiftMonth(ui.monthKey, 1);
+          render();
+        });
+
+        monthPicker.addEventListener("change", (event) => {
+          if (event.target.value) {
+            ui.monthKey = event.target.value;
+            render();
+          }
+        });
+
+        budgetBody.addEventListener("click", (event) => {
+          const button = event.target.closest("button[data-action='open-cell']");
+          if (!button) return;
+          openCellModal({
+            bucketId: button.dataset.bucketId,
+            categoryId: button.dataset.categoryId,
+            subcategoryId: button.dataset.subcategoryId,
+          });
+        });
+
+        document.getElementById("closeCellModal").addEventListener("click", closeCellModal);
+        cellModal.addEventListener("click", (event) => {
+          if (event.target === cellModal) closeCellModal();
+        });
+
+        saveEntryBtn.addEventListener("click", handleSaveEntry);
+
+        entriesList.addEventListener("click", (event) => {
+          const editBtn = event.target.closest("button[data-action='edit-entry']");
+          if (editBtn) {
+            const { entryId } = editBtn.dataset;
+            const entry = getActiveCellEntries().find((item) => item.id === entryId);
+            if (!entry) return;
+            ui.editingEntryId = entryId;
+            entryAmount.value = String(entry.amount);
+            entryComment.value = entry.comment || "";
+            renderEntryFormHint();
+            return;
+          }
+
+          const deleteBtn = event.target.closest("button[data-action='delete-entry']");
+          if (!deleteBtn) return;
+
+          const { entryId } = deleteBtn.dataset;
+          removeEntry(entryId);
+        });
+
+        document.getElementById("openStructure").addEventListener("click", openStructure);
+        document.getElementById("closeStructure").addEventListener("click", closeStructure);
+
+        structureDrawer.addEventListener("click", (event) => {
+          if (event.target === structureDrawer) closeStructure();
+        });
+
+        structureContent.addEventListener("click", (event) => {
+          const addCategoryBtn = event.target.closest("button[data-action='add-category']");
+          if (addCategoryBtn) {
+            const bucketId = addCategoryBtn.dataset.bucketId;
+            addCategory(bucketId);
+            return;
+          }
+
+          const deleteCategoryBtn = event.target.closest("button[data-action='delete-category']");
+          if (deleteCategoryBtn) {
+            const { bucketId, categoryId } = deleteCategoryBtn.dataset;
+            deleteCategory(bucketId, categoryId);
+            return;
+          }
+
+          const addSubcategoryBtn = event.target.closest("button[data-action='add-subcategory']");
+          if (addSubcategoryBtn) {
+            const { bucketId, categoryId } = addSubcategoryBtn.dataset;
+            addSubcategory(bucketId, categoryId);
+            return;
+          }
+
+          const deleteSubcategoryBtn = event.target.closest("button[data-action='delete-subcategory']");
+          if (deleteSubcategoryBtn) {
+            const { bucketId, categoryId, subcategoryId } = deleteSubcategoryBtn.dataset;
+            deleteSubcategory(bucketId, categoryId, subcategoryId);
+          }
+        });
+
+        structureContent.addEventListener("change", (event) => {
+          const input = event.target;
+          if (!(input instanceof HTMLInputElement)) return;
+
+          if (input.dataset.field === "category-title") {
+            renameCategory(input.dataset.bucketId, input.dataset.categoryId, input.value);
+          }
+
+          if (input.dataset.field === "subcategory-title") {
+            renameSubcategory(input.dataset.bucketId, input.dataset.categoryId, input.dataset.subcategoryId, input.value);
+          }
+        });
+
+        document.getElementById("exportJson").addEventListener("click", exportJSON);
+        document.getElementById("exportXlsx").addEventListener("click", exportXLSX);
+
+        document.getElementById("importJsonInput").addEventListener("change", async (event) => {
+          const file = event.target.files?.[0];
+          if (!file) return;
+
+          try {
+            const text = await file.text();
+            const parsed = JSON.parse(text);
+            const next = normalizeState(parsed);
+            state = next;
+            saveState();
+            closeCellModal();
+            closeStructure();
+            render();
+            alert("JSON erfolgreich importiert. Der Local Storage wurde überschrieben.");
+          } catch (error) {
+            console.error(error);
+            alert("Import fehlgeschlagen: ungültige JSON-Datei oder nicht unterstützte Struktur.");
+          } finally {
+            event.target.value = "";
+          }
+        });
+
+        document.addEventListener("keydown", (event) => {
+          if (event.key === "Escape") {
+            closeCellModal();
+            closeStructure();
+          }
+        });
+      }
+
+      function render() {
+        monthPicker.value = ui.monthKey;
+        monthHeadline.textContent = humanMonth(ui.monthKey);
+
+        const totals = computeTotals(ui.monthKey);
+        renderCards(totals);
+        renderTable(totals);
+        renderStructureDrawer();
+
+        if (ui.activeCell) {
+          renderCellModal();
+        }
+
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      function renderCards(totals) {
+        const cardData = [
+          {
+            title: "Gesamte Einnahmen",
+            value: fmtCurrency.format(totals.incomeTotal),
+            color: "from-emerald-500 to-teal-500",
+            text: "text-emerald-700",
+          },
+          {
+            title: "Gesamte Ausgaben",
+            value: fmtCurrency.format(totals.expenseTotal),
+            color: "from-amber-500 to-orange-500",
+            text: "text-orange-700",
+          },
+          {
+            title: "Fixe Ausgaben",
+            value: `${fmtCurrency.format(totals.fixedTotal)} (${pct(totals.fixedShareOfExpenses)})`,
+            color: "from-sky-500 to-cyan-500",
+            text: "text-sky-700",
+          },
+          {
+            title: "Monatlicher Überschuss",
+            value: fmtCurrency.format(totals.surplus),
+            color: totals.surplus >= 0 ? "from-violet-500 to-indigo-500" : "from-rose-500 to-red-500",
+            text: totals.surplus >= 0 ? "text-violet-700" : "text-rose-700",
+          },
+        ];
+
+        cards.innerHTML = cardData
+          .map(
+            (card) => `
+            <article class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+              <div class="mb-2 inline-flex rounded-full bg-gradient-to-r ${card.color} px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-white">${card.title}</div>
+              <p class="text-lg font-black ${card.text}">${escapeHtml(card.value)}</p>
+            </article>
+          `,
+          )
+          .join("");
+      }
+
+      function renderTable(totals) {
+        const monthTotals = totals;
+        const rows = [];
+
+        const incomeBucket = getBucket("income");
+        if (incomeBucket) {
+          rows.push(sectionRow(incomeBucket.title));
+          for (const category of incomeBucket.categories) {
+            rows.push(categoryRow(category.title));
+            for (const subcategory of category.subcategories) {
+              rows.push(editableRow(incomeBucket.id, category.id, subcategory.id, subcategory.title, subcategoryTotal(ui.monthKey, subcategory.id)));
+            }
+          }
+          rows.push(metricRow("Gesamte Einnahmen", monthTotals.incomeTotal, "bg-emerald-50 text-emerald-800"));
+        }
+
+        const fixedBucket = getBucket("fixed");
+        if (fixedBucket) {
+          rows.push(sectionRow("Fixe Ausgaben"));
+          for (const category of fixedBucket.categories) {
+            rows.push(categoryRow(category.title));
+            for (const subcategory of category.subcategories) {
+              rows.push(editableRow(fixedBucket.id, category.id, subcategory.id, subcategory.title, subcategoryTotal(ui.monthKey, subcategory.id)));
+            }
+          }
+          rows.push(summarySplitHeader("Fixe Ausgaben je Kategorie"));
+          for (const category of fixedBucket.categories) {
+            const total = categoryTotal(ui.monthKey, category.id);
+            const share = monthTotals.fixedTotal > 0 ? total / monthTotals.fixedTotal : 0;
+            rows.push(metricRow(`${category.title} (${pct(share)})`, total, ""));
+          }
+          rows.push(metricRow("Gesamte fixe Ausgaben", monthTotals.fixedTotal, "bg-sky-50 text-sky-800"));
+        }
+
+        const variableBucket = getBucket("variable");
+        if (variableBucket) {
+          rows.push(sectionRow("Variable Ausgaben"));
+          for (const category of variableBucket.categories) {
+            rows.push(categoryRow(category.title));
+            for (const subcategory of category.subcategories) {
+              rows.push(editableRow(variableBucket.id, category.id, subcategory.id, subcategory.title, subcategoryTotal(ui.monthKey, subcategory.id)));
+            }
+          }
+
+          rows.push(summarySplitHeader("Variable Ausgaben je Kategorie"));
+          for (const category of variableBucket.categories) {
+            const total = categoryTotal(ui.monthKey, category.id);
+            const share = monthTotals.variableTotal > 0 ? total / monthTotals.variableTotal : 0;
+            rows.push(metricRow(`${category.title} (${pct(share)})`, total, ""));
+          }
+          rows.push(metricRow("Gesamte variable Ausgaben", monthTotals.variableTotal, "bg-amber-50 text-amber-800"));
+        }
+
+        rows.push(summarySplitHeader("Monatsbilanz"));
+        rows.push(metricRow("Gesamte Ausgaben", monthTotals.expenseTotal, "bg-slate-100 text-slate-900"));
+        rows.push(metricRow(`% Fixe Ausgaben`, monthTotals.fixedShareOfExpenses, "", true));
+        rows.push(metricRow(`% Variable Ausgaben`, monthTotals.variableShareOfExpenses, "", true));
+        rows.push(metricRow("Monatlicher Überschuss", monthTotals.surplus, monthTotals.surplus >= 0 ? "bg-emerald-100 text-emerald-900" : "bg-rose-100 text-rose-900"));
+
+        budgetBody.innerHTML = rows.join("");
+      }
+
+      function renderStructureDrawer() {
+        const blocks = state.schema.buckets.map((bucket) => {
+          const categoriesHtml = bucket.categories
+            .map(
+              (category) => `
+              <article class="rounded-xl border border-slate-200 p-3">
+                <div class="mb-3 flex items-center gap-2">
+                  <input
+                    data-field="category-title"
+                    data-bucket-id="${escapeHtml(bucket.id)}"
+                    data-category-id="${escapeHtml(category.id)}"
+                    type="text"
+                    value="${escapeAttr(category.title)}"
+                    class="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm font-semibold"
+                  />
+                  <button
+                    data-action="delete-category"
+                    data-bucket-id="${escapeHtml(bucket.id)}"
+                    data-category-id="${escapeHtml(category.id)}"
+                    class="rounded-lg border border-rose-200 p-2 text-rose-600 hover:bg-rose-50"
+                    type="button"
+                    title="Kategorie löschen"
+                  >
+                    <i data-lucide="trash-2" class="h-4 w-4"></i>
+                  </button>
+                </div>
+
+                <div class="space-y-2">
+                  ${category.subcategories
+                    .map(
+                      (subcategory) => `
+                      <div class="flex items-center gap-2">
+                        <input
+                          data-field="subcategory-title"
+                          data-bucket-id="${escapeHtml(bucket.id)}"
+                          data-category-id="${escapeHtml(category.id)}"
+                          data-subcategory-id="${escapeHtml(subcategory.id)}"
+                          type="text"
+                          value="${escapeAttr(subcategory.title)}"
+                          class="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
+                        />
+                        <button
+                          data-action="delete-subcategory"
+                          data-bucket-id="${escapeHtml(bucket.id)}"
+                          data-category-id="${escapeHtml(category.id)}"
+                          data-subcategory-id="${escapeHtml(subcategory.id)}"
+                          class="rounded-lg border border-rose-200 p-2 text-rose-600 hover:bg-rose-50"
+                          type="button"
+                          title="Unterkategorie löschen"
+                        >
+                          <i data-lucide="minus-circle" class="h-4 w-4"></i>
+                        </button>
+                      </div>
+                    `,
+                    )
+                    .join("")}
+                </div>
+
+                <button
+                  data-action="add-subcategory"
+                  data-bucket-id="${escapeHtml(bucket.id)}"
+                  data-category-id="${escapeHtml(category.id)}"
+                  class="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                  type="button"
+                >
+                  <i data-lucide="plus" class="mr-1 inline h-3.5 w-3.5"></i>Unterkategorie hinzufügen
+                </button>
+              </article>
+            `,
+            )
+            .join("");
+
+          return `
+            <section class="mb-5 rounded-2xl border border-slate-200 bg-white p-3">
+              <div class="mb-3 flex items-center justify-between">
+                <h3 class="text-sm font-black uppercase tracking-wide text-slate-700">${escapeHtml(bucket.title)}</h3>
+                <button
+                  data-action="add-category"
+                  data-bucket-id="${escapeHtml(bucket.id)}"
+                  class="rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                  type="button"
+                >
+                  <i data-lucide="folder-plus" class="mr-1 inline h-3.5 w-3.5"></i>Kategorie hinzufügen
+                </button>
+              </div>
+              <div class="space-y-3">${categoriesHtml}</div>
+            </section>
+          `;
+        });
+
+        structureContent.innerHTML = blocks.join("");
+      }
+
+      function renderCellModal() {
+        if (!ui.activeCell) {
+          closeCellModal();
+          return;
+        }
+
+        const meta = findSubcategory(ui.activeCell.subcategoryId);
+        if (!meta) {
+          closeCellModal();
+          return;
+        }
+
+        const entries = getActiveCellEntries().slice().sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+
+        cellModalTitle.textContent = `${meta.subcategory.title}`;
+        cellModalSubtitle.textContent = `${meta.bucket.title} · ${meta.category.title} · ${humanMonth(ui.monthKey)}`;
+
+        if (entries.length === 0) {
+          entriesList.innerHTML = document.getElementById("entryEmptyTpl").innerHTML;
+        } else {
+          entriesList.innerHTML = entries
+            .map(
+              (entry) => `
+                <article class="rounded-xl border border-slate-200 p-3">
+                  <div class="flex items-start justify-between gap-3">
+                    <div>
+                      <p class="text-sm font-black text-slate-900">${fmtCurrency.format(entry.amount)}</p>
+                      <p class="mt-1 text-sm text-slate-600">${entry.comment ? escapeHtml(entry.comment) : "<span class='italic text-slate-400'>Ohne Kommentar</span>"}</p>
+                      <p class="mt-1 text-xs text-slate-400">Zuletzt geändert: ${escapeHtml(fmtDateTime.format(new Date(entry.updatedAt)))}</p>
+                    </div>
+                    <div class="flex items-center gap-1">
+                      <button
+                        data-action="edit-entry"
+                        data-entry-id="${escapeHtml(entry.id)}"
+                        class="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50"
+                        type="button"
+                        title="Bearbeiten"
+                      >
+                        <i data-lucide="pencil" class="h-4 w-4"></i>
+                      </button>
+                      <button
+                        data-action="delete-entry"
+                        data-entry-id="${escapeHtml(entry.id)}"
+                        class="rounded-lg border border-rose-200 p-2 text-rose-600 hover:bg-rose-50"
+                        type="button"
+                        title="Löschen"
+                      >
+                        <i data-lucide="trash-2" class="h-4 w-4"></i>
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              `,
+            )
+            .join("");
+        }
+
+        renderEntryFormHint();
+        openCellModalDom();
+      }
+
+      function renderEntryFormHint() {
+        if (ui.editingEntryId) {
+          entryFormHint.textContent = "Bearbeitungsmodus aktiv: Speichern aktualisiert den ausgewählten Eintrag.";
+          saveEntryBtn.textContent = "Änderung speichern";
+        } else {
+          entryFormHint.textContent = "Neuer Eintrag: Betrag eintragen, optional Kommentar hinzufügen.";
+          saveEntryBtn.textContent = "Speichern";
+        }
+      }
+
+      function sectionRow(title) {
+        return `<tr class="section-row"><td colspan="2" class="px-4 py-2 text-sm font-black uppercase tracking-wide text-white">${escapeHtml(title)}</td></tr>`;
+      }
+
+      function categoryRow(title) {
+        return `<tr class="border-b border-slate-200"><td class="grid-label px-4 py-2 text-sm font-bold text-slate-700">${escapeHtml(title)}</td><td class="grid-label px-4 py-2"></td></tr>`;
+      }
+
+      function editableRow(bucketId, categoryId, subcategoryId, title, value) {
+        const hasEntries = getEntries(ui.monthKey, subcategoryId).length > 0;
+        return `
+          <tr class="border-b border-slate-100 last:border-b-0">
+            <td class="px-4 py-2 text-sm text-slate-700">${escapeHtml(title)}</td>
+            <td class="px-4 py-2 text-right">
+              <button
+                data-action="open-cell"
+                data-bucket-id="${escapeHtml(bucketId)}"
+                data-category-id="${escapeHtml(categoryId)}"
+                data-subcategory-id="${escapeHtml(subcategoryId)}"
+                type="button"
+                class="inline-flex min-w-[180px] items-center justify-end gap-2 rounded-lg border px-2.5 py-1.5 text-sm font-semibold transition ${hasEntries ? "border-tide/40 bg-tide/5 text-slate-900 hover:bg-tide/10" : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"}"
+              >
+                <span>${escapeHtml(fmtCurrency.format(value))}</span>
+                <span class="rounded-full border border-slate-200 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">${getEntries(ui.monthKey, subcategoryId).length}</span>
+              </button>
+            </td>
+          </tr>
+        `;
+      }
+
+      function summarySplitHeader(title) {
+        return `<tr class="border-b border-slate-200"><td colspan="2" class="px-4 py-2 text-xs font-black uppercase tracking-wider text-slate-500">${escapeHtml(title)}</td></tr>`;
+      }
+
+      function metricRow(label, value, className = "", isPercentage = false) {
+        const valueText = isPercentage ? pct(value) : fmtCurrency.format(value);
+        return `
+          <tr class="metric-row border-b border-slate-200 ${escapeHtml(className)}">
+            <td class="px-4 py-2 text-sm font-bold">${escapeHtml(label)}</td>
+            <td class="px-4 py-2 text-right text-sm font-black">${escapeHtml(valueText)}</td>
+          </tr>
+        `;
+      }
+
+      function handleSaveEntry() {
+        if (!ui.activeCell) return;
+
+        const amount = Number(entryAmount.value);
+        if (!Number.isFinite(amount)) {
+          alert("Bitte einen gültigen Betrag eintragen.");
+          return;
+        }
+
+        const comment = entryComment.value.trim();
+        ensureMonth(ui.monthKey);
+
+        const list = getEntriesMutable(ui.monthKey, ui.activeCell.subcategoryId);
+        const now = new Date().toISOString();
+
+        if (ui.editingEntryId) {
+          const existing = list.find((item) => item.id === ui.editingEntryId);
+          if (!existing) {
+            ui.editingEntryId = null;
+          } else {
+            existing.amount = amount;
+            existing.comment = comment;
+            existing.updatedAt = now;
+          }
+        }
+
+        if (!ui.editingEntryId) {
+          list.push({
+            id: uid("entry"),
+            amount,
+            comment,
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+
+        ui.editingEntryId = null;
+        entryAmount.value = "";
+        entryComment.value = "";
+
+        saveState();
+        render();
+      }
+
+      function removeEntry(entryId) {
+        if (!ui.activeCell) return;
+
+        const confirmed = confirm("Eintrag wirklich löschen?");
+        if (!confirmed) return;
+
+        ensureMonth(ui.monthKey);
+        const list = getEntriesMutable(ui.monthKey, ui.activeCell.subcategoryId);
+        const idx = list.findIndex((entry) => entry.id === entryId);
+        if (idx >= 0) {
+          list.splice(idx, 1);
+          if (ui.editingEntryId === entryId) {
+            ui.editingEntryId = null;
+            entryAmount.value = "";
+            entryComment.value = "";
+          }
+          saveState();
+          render();
+        }
+      }
+
+      function addCategory(bucketId) {
+        const bucket = getBucket(bucketId);
+        if (!bucket) return;
+        bucket.categories.push({
+          id: uid("cat"),
+          title: "Neue Kategorie",
+          subcategories: [{ id: uid("sub"), title: "Neue Unterkategorie" }],
+        });
+        saveState();
+        render();
+      }
+
+      function deleteCategory(bucketId, categoryId) {
+        const bucket = getBucket(bucketId);
+        if (!bucket) return;
+
+        const category = bucket.categories.find((item) => item.id === categoryId);
+        if (!category) return;
+
+        const message = `Kategorie \"${category.title}\" löschen? Alle zugehörigen Einträge über alle Monate werden entfernt.`;
+        if (!confirm(message)) return;
+
+        for (const sub of category.subcategories) {
+          purgeSubcategoryData(sub.id);
+        }
+
+        bucket.categories = bucket.categories.filter((item) => item.id !== categoryId);
+        saveState();
+        render();
+      }
+
+      function addSubcategory(bucketId, categoryId) {
+        const category = getCategory(bucketId, categoryId);
+        if (!category) return;
+        category.subcategories.push({ id: uid("sub"), title: "Neue Unterkategorie" });
+        saveState();
+        render();
+      }
+
+      function deleteSubcategory(bucketId, categoryId, subcategoryId) {
+        const category = getCategory(bucketId, categoryId);
+        if (!category) return;
+        const subcategory = category.subcategories.find((item) => item.id === subcategoryId);
+        if (!subcategory) return;
+
+        const message = `Unterkategorie \"${subcategory.title}\" löschen? Alle zugehörigen Einträge über alle Monate werden entfernt.`;
+        if (!confirm(message)) return;
+
+        category.subcategories = category.subcategories.filter((item) => item.id !== subcategoryId);
+        purgeSubcategoryData(subcategoryId);
+
+        if (ui.activeCell?.subcategoryId === subcategoryId) {
+          closeCellModal();
+        }
+
+        saveState();
+        render();
+      }
+
+      function renameCategory(bucketId, categoryId, title) {
+        const category = getCategory(bucketId, categoryId);
+        if (!category) return;
+
+        category.title = title.trim() || "Unbenannte Kategorie";
+        saveState();
+        render();
+      }
+
+      function renameSubcategory(bucketId, categoryId, subcategoryId, title) {
+        const category = getCategory(bucketId, categoryId);
+        if (!category) return;
+        const subcategory = category.subcategories.find((item) => item.id === subcategoryId);
+        if (!subcategory) return;
+
+        subcategory.title = title.trim() || "Unbenannte Unterkategorie";
+        saveState();
+        render();
+      }
+
+      function purgeSubcategoryData(subcategoryId) {
+        for (const month of Object.values(state.months)) {
+          if (!month?.entriesBySubcategoryId) continue;
+          delete month.entriesBySubcategoryId[subcategoryId];
+        }
+      }
+
+      function computeTotals(monthKey) {
+        const incomeBucket = getBucket("income");
+        const fixedBucket = getBucket("fixed");
+        const variableBucket = getBucket("variable");
+
+        const incomeTotal = bucketTotal(monthKey, incomeBucket?.id);
+        const fixedTotal = bucketTotal(monthKey, fixedBucket?.id);
+        const variableTotal = bucketTotal(monthKey, variableBucket?.id);
+        const expenseTotal = fixedTotal + variableTotal;
+        const surplus = incomeTotal - expenseTotal;
+
+        return {
+          incomeTotal,
+          fixedTotal,
+          variableTotal,
+          expenseTotal,
+          surplus,
+          fixedShareOfExpenses: expenseTotal > 0 ? fixedTotal / expenseTotal : 0,
+          variableShareOfExpenses: expenseTotal > 0 ? variableTotal / expenseTotal : 0,
+        };
+      }
+
+      function bucketTotal(monthKey, bucketId) {
+        const bucket = getBucket(bucketId);
+        if (!bucket) return 0;
+        return bucket.categories.reduce((acc, category) => acc + categoryTotal(monthKey, category.id), 0);
+      }
+
+      function categoryTotal(monthKey, categoryId) {
+        const category = findCategory(categoryId);
+        if (!category) return 0;
+        return category.subcategories.reduce((acc, subcategory) => acc + subcategoryTotal(monthKey, subcategory.id), 0);
+      }
+
+      function subcategoryTotal(monthKey, subcategoryId) {
+        const entries = getEntries(monthKey, subcategoryId);
+        return entries.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+      }
+
+      function openCellModal(payload) {
+        ui.activeCell = payload;
+        ui.editingEntryId = null;
+        entryAmount.value = "";
+        entryComment.value = "";
+        renderCellModal();
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      function closeCellModal() {
+        ui.activeCell = null;
+        ui.editingEntryId = null;
+        cellModal.classList.add("hidden");
+        cellModal.classList.remove("flex", "pointer-events-auto");
+        cellModal.classList.add("pointer-events-none");
+      }
+
+      function openCellModalDom() {
+        cellModal.classList.remove("hidden", "pointer-events-none");
+        cellModal.classList.add("flex", "pointer-events-auto");
+      }
+
+      function openStructure() {
+        structureDrawer.classList.remove("hidden", "pointer-events-none");
+        structureDrawer.classList.add("pointer-events-auto");
+        structurePanel.classList.remove("translate-x-full");
+      }
+
+      function closeStructure() {
+        structurePanel.classList.add("translate-x-full");
+        structureDrawer.classList.add("pointer-events-none");
+        setTimeout(() => {
+          if (structureDrawer.classList.contains("pointer-events-none")) {
+            structureDrawer.classList.add("hidden");
+          }
+        }, 220);
+      }
+
+      function getEntries(monthKey, subcategoryId) {
+        const month = state.months[monthKey];
+        if (!month?.entriesBySubcategoryId) return [];
+        return Array.isArray(month.entriesBySubcategoryId[subcategoryId]) ? month.entriesBySubcategoryId[subcategoryId] : [];
+      }
+
+      function getEntriesMutable(monthKey, subcategoryId) {
+        ensureMonth(monthKey);
+        if (!Array.isArray(state.months[monthKey].entriesBySubcategoryId[subcategoryId])) {
+          state.months[monthKey].entriesBySubcategoryId[subcategoryId] = [];
+        }
+        return state.months[monthKey].entriesBySubcategoryId[subcategoryId];
+      }
+
+      function getActiveCellEntries() {
+        if (!ui.activeCell) return [];
+        return getEntries(ui.monthKey, ui.activeCell.subcategoryId);
+      }
+
+      function ensureMonth(monthKey) {
+        if (!state.months[monthKey]) {
+          state.months[monthKey] = {
+            monthKey,
+            entriesBySubcategoryId: {},
+          };
+        }
+        if (!state.months[monthKey].entriesBySubcategoryId) {
+          state.months[monthKey].entriesBySubcategoryId = {};
+        }
+      }
+
+      function getBucket(bucketId) {
+        return state.schema.buckets.find((bucket) => bucket.id === bucketId);
+      }
+
+      function getCategory(bucketId, categoryId) {
+        const bucket = getBucket(bucketId);
+        if (!bucket) return null;
+        return bucket.categories.find((category) => category.id === categoryId) || null;
+      }
+
+      function findCategory(categoryId) {
+        for (const bucket of state.schema.buckets) {
+          const category = bucket.categories.find((item) => item.id === categoryId);
+          if (category) return category;
+        }
+        return null;
+      }
+
+      function findSubcategory(subcategoryId) {
+        for (const bucket of state.schema.buckets) {
+          for (const category of bucket.categories) {
+            const subcategory = category.subcategories.find((item) => item.id === subcategoryId);
+            if (subcategory) return { bucket, category, subcategory };
+          }
+        }
+        return null;
+      }
+
+      function exportJSON() {
+        const json = JSON.stringify(state, null, 2);
+        const blob = new Blob([json], { type: "application/json;charset=utf-8" });
+        downloadBlob(blob, `haushaltsbuch_${ui.monthKey}.json`);
+      }
+
+      function exportXLSX() {
+        if (!window.XLSX) {
+          alert("SheetJS konnte nicht geladen werden.");
+          return;
+        }
+
+        const wb = XLSX.utils.book_new();
+
+        const schemaRows = [];
+        for (const bucket of state.schema.buckets) {
+          for (const category of bucket.categories) {
+            for (const subcategory of category.subcategories) {
+              schemaRows.push({
+                bucket_id: bucket.id,
+                bucket: bucket.title,
+                category_id: category.id,
+                category: category.title,
+                subcategory_id: subcategory.id,
+                subcategory: subcategory.title,
+              });
+            }
+          }
+        }
+
+        const entriesRows = [];
+        for (const [monthKey, monthData] of Object.entries(state.months)) {
+          const map = monthData.entriesBySubcategoryId || {};
+          for (const [subcategoryId, entries] of Object.entries(map)) {
+            const meta = findSubcategory(subcategoryId);
+            for (const entry of entries) {
+              entriesRows.push({
+                month: monthKey,
+                bucket_id: meta?.bucket.id || "",
+                bucket: meta?.bucket.title || "",
+                category_id: meta?.category.id || "",
+                category: meta?.category.title || "",
+                subcategory_id: subcategoryId,
+                subcategory: meta?.subcategory.title || "(gelöscht)",
+                entry_id: entry.id,
+                amount: Number(entry.amount || 0),
+                comment: entry.comment || "",
+                created_at: entry.createdAt || "",
+                updated_at: entry.updatedAt || "",
+              });
+            }
+          }
+        }
+
+        const monthRows = Object.keys(state.months)
+          .sort()
+          .map((monthKey) => {
+            const totals = computeTotals(monthKey);
+            return {
+              month: monthKey,
+              gesamte_einnahmen: totals.incomeTotal,
+              fixe_ausgaben: totals.fixedTotal,
+              variable_ausgaben: totals.variableTotal,
+              gesamte_ausgaben: totals.expenseTotal,
+              prozent_fixe_ausgaben: totals.fixedShareOfExpenses,
+              prozent_variable_ausgaben: totals.variableShareOfExpenses,
+              "monatlicher_überschuss": totals.surplus,
+            };
+          });
+
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(schemaRows), "Schema");
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(entriesRows), "Einträge");
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(monthRows), "Monatsübersicht");
+
+        XLSX.writeFile(wb, `haushaltsbuch_${ui.monthKey}.xlsx`);
+      }
+
+      function downloadBlob(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return clone(defaultState);
+          const parsed = JSON.parse(raw);
+          return normalizeState(parsed);
+        } catch (error) {
+          console.error("Konnte Zustand nicht laden, verwende Standardzustand.", error);
+          return clone(defaultState);
+        }
+      }
+
+      function saveState() {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      }
+
+      function normalizeState(candidate) {
+        if (!candidate || typeof candidate !== "object") {
+          return clone(defaultState);
+        }
+
+        const normalized = {
+          ...clone(defaultState),
+          ...candidate,
+          version: STATE_VERSION,
+          schema: {
+            ...clone(defaultState.schema),
+            ...(candidate.schema || {}),
+            buckets: normalizeBuckets(candidate.schema?.buckets),
+          },
+          months: normalizeMonths(candidate.months),
+        };
+
+        if (!Array.isArray(normalized.schema.buckets) || normalized.schema.buckets.length === 0) {
+          normalized.schema.buckets = clone(defaultState.schema.buckets);
+        }
+
+        return normalized;
+      }
+
+      function normalizeBuckets(inputBuckets) {
+        if (!Array.isArray(inputBuckets) || inputBuckets.length === 0) {
+          return clone(defaultState.schema.buckets);
+        }
+
+        return inputBuckets.map((bucket, bucketIndex) => {
+          const normalizedBucket = {
+            ...bucket,
+            id: stringOrFallback(bucket?.id, uid(`bucket_${bucketIndex}`)),
+            title: stringOrFallback(bucket?.title, `Bereich ${bucketIndex + 1}`),
+            kind: stringOrFallback(bucket?.kind, "custom"),
+            categories: [],
+          };
+
+          const categories = Array.isArray(bucket?.categories) ? bucket.categories : [];
+          normalizedBucket.categories = categories.map((category, categoryIndex) => {
+            const normalizedCategory = {
+              ...category,
+              id: stringOrFallback(category?.id, uid(`cat_${bucketIndex}_${categoryIndex}`)),
+              title: stringOrFallback(category?.title, `Kategorie ${categoryIndex + 1}`),
+              subcategories: [],
+            };
+
+            const subcategories = Array.isArray(category?.subcategories) ? category.subcategories : [];
+            normalizedCategory.subcategories = subcategories.map((subcategory, subIndex) => ({
+              ...subcategory,
+              id: stringOrFallback(subcategory?.id, uid(`sub_${bucketIndex}_${categoryIndex}_${subIndex}`)),
+              title: stringOrFallback(subcategory?.title, `Unterkategorie ${subIndex + 1}`),
+            }));
+
+            return normalizedCategory;
+          });
+
+          return normalizedBucket;
+        });
+      }
+
+      function normalizeMonths(inputMonths) {
+        if (!inputMonths || typeof inputMonths !== "object") return {};
+
+        const months = {};
+        for (const [monthKey, monthData] of Object.entries(inputMonths)) {
+          if (!/^\d{4}-\d{2}$/.test(monthKey)) continue;
+
+          const entriesBySubcategoryId = {};
+          const rawMap = monthData?.entriesBySubcategoryId;
+
+          if (rawMap && typeof rawMap === "object") {
+            for (const [subcategoryId, entries] of Object.entries(rawMap)) {
+              if (!Array.isArray(entries)) continue;
+              entriesBySubcategoryId[subcategoryId] = entries
+                .filter((entry) => entry && typeof entry === "object")
+                .map((entry) => ({
+                  ...entry,
+                  id: stringOrFallback(entry.id, uid("entry")),
+                  amount: Number(entry.amount || 0),
+                  comment: typeof entry.comment === "string" ? entry.comment : "",
+                  createdAt: stringOrFallback(entry.createdAt, new Date().toISOString()),
+                  updatedAt: stringOrFallback(entry.updatedAt, new Date().toISOString()),
+                }));
+            }
+          }
+
+          months[monthKey] = {
+            ...(monthData || {}),
+            monthKey,
+            entriesBySubcategoryId,
+          };
+        }
+
+        return months;
+      }
+
+      function stringOrFallback(value, fallback) {
+        return typeof value === "string" && value.trim() ? value.trim() : fallback;
+      }
+
+      function pct(value) {
+        return `${(Number(value) * 100).toFixed(1)} %`;
+      }
+
+      function uid(prefix = "id") {
+        if (window.crypto?.randomUUID) return `${prefix}_${window.crypto.randomUUID()}`;
+        return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
+      }
+
+      function shiftMonth(monthKey, delta) {
+        const [year, month] = monthKey.split("-").map(Number);
+        const date = new Date(year, month - 1 + delta, 1);
+        return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+      }
+
+      function currentMonthKey() {
+        const date = new Date();
+        return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+      }
+
+      function humanMonth(monthKey) {
+        const [year, month] = monthKey.split("-").map(Number);
+        return fmtMonthLong.format(new Date(year, month - 1, 1));
+      }
+
+      function escapeHtml(value) {
+        return String(value)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/\"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function escapeAttr(value) {
+        return escapeHtml(value).replace(/`/g, "&#96;");
+      }
+
+      function clone(value) {
+        return JSON.parse(JSON.stringify(value));
+      }
+    </script>
+  </body>
+</html>
