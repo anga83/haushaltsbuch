@@ -12,41 +12,45 @@ Neben der operativen Monatsansicht gibt es eine Jahresübersicht, die Trends und
 - Monatsbasierte Haushaltsführung mit Einnahmen und Ausgaben.
 - Struktur mit Bereichen (`Einkommen`, `Fixe Ausgaben`, `Variable Ausgaben`), Kategorien und Unterkategorien.
 - Dynamische Anpassung der Struktur durch den Nutzer:
-- Kategorien hinzufügen, umbenennen, löschen.
-- Unterkategorien hinzufügen, umbenennen, löschen.
+  - Kategorien hinzufügen, umbenennen, löschen.
+  - Unterkategorien hinzufügen, umbenennen, löschen.
 - Zellbasiertes Arbeiten statt Formular-Hölle:
-- Klick auf Betragszelle öffnet Eintragsdialog.
-- Mehrere Einträge pro Zelle möglich.
-- Einträge pro Zelle anlegen, bearbeiten, löschen.
-- Optionaler Kommentar pro Eintrag.
+  - Klick auf Betragszelle öffnet Eintragsdialog.
+  - Mehrere Einträge pro Zelle möglich.
+  - Einträge pro Zelle anlegen, bearbeiten, löschen.
+  - Optionaler Kommentar pro Eintrag.
 - Automatische Berechnungen in der Monatsansicht:
-- Gesamte Einnahmen.
-- Gesamte fixe Ausgaben.
-- Gesamte variable Ausgaben.
-- Gesamte Ausgaben.
-- Prozentanteil fixe/variable Ausgaben.
-- Monatlicher Überschuss.
+  - Gesamte Einnahmen.
+  - Gesamte fixe Ausgaben.
+  - Gesamte variable Ausgaben.
+  - Gesamte Ausgaben.
+  - Prozentanteil fixe/variable Ausgaben.
+  - Monatlicher Überschuss.
 - Jahresübersicht als eigener Modus:
-- Umschaltbar zwischen Monatsansicht und Jahresübersicht.
-- Monatswerte für Einnahmen, fixe/variable Ausgaben, Gesamtausgaben, Überschuss.
-- Delta-Spalten (`Δ Ausgaben`, `Δ Überschuss`) zum Vormonat.
-- Jahressumme und durchschnittlicher Überschuss pro Monat.
+  - Umschaltbar zwischen Monatsansicht und Jahresübersicht.
+  - Monatswerte für Einnahmen, fixe/variable Ausgaben, Gesamtausgaben, Überschuss.
+  - Delta-Spalten (`Δ Ausgaben`, `Δ Überschuss`) zum Vormonat.
+  - Jahressumme und durchschnittlicher Überschuss pro Monat.
 - Vormonat-Übernahme im Zell-Dialog:
-- Einzelnen Vormonatsposten in den aktuellen Monat kopieren (inkl. Kommentar).
-- Alle Vormonatsposten für die Zelle in einem Klick übernehmen.
+  - Einzelnen Vormonatsposten in den aktuellen Monat kopieren (inkl. Kommentar).
+  - Alle Vormonatsposten für die Zelle in einem Klick übernehmen.
 - Lokale Persistenz im Browser (`localStorage`).
 - Gesamtimport/-export des kompletten Haushaltsbuchs:
-- JSON-Gesamtexport.
-- JSON-Gesamtimport (überschreibt den kompletten lokalen Zustand).
-- XLSX-Gesamtexport via SheetJS.
+  - JSON-Gesamtexport.
+  - JSON-Gesamtimport (überschreibt den kompletten lokalen Zustand).
+  - XLSX-Gesamtexport via SheetJS.
 
 ### Daten- und Export-Features
 - JSON-Export enthält den vollständigen App-Zustand (`schema` + `months` + Einträge).
 - JSON-Import normalisiert eingelesene Daten robust auf das interne Schema.
+- JSON-Import berücksichtigt auch nutzerdefinierte Kategorien/Unterkategorien robust:
+  - Beim Import wird die vorhandene lokale Struktur als Fallback berücksichtigt, damit Custom-Struktur bei unvollständigen/abweichenden Importdaten nicht verloren geht.
+  - Fehlende Subkategorien mit vorhandenen Monats-Einträgen werden, sofern möglich, aus dem Fallback-Schema rekonstruiert.
+  - Monats-Keys werden tolerant normalisiert (`YYYY-M` und `YYYY-MM`), damit Einträge auch im aktuellen Monat zuverlässig übernommen werden.
 - XLSX-Export erzeugt mehrere Blätter:
-- `Schema`: Struktur von Bereichen/Kategorien/Unterkategorien.
-- `Einträge`: Rohdaten aller Einträge über alle Monate inkl. Kommentar und Zeitstempel.
-- `Monatsübersicht`: Aggregierte Monatskennzahlen.
+  - `Schema`: Struktur von Bereichen/Kategorien/Unterkategorien.
+  - `Einträge`: Rohdaten aller Einträge über alle Monate inkl. Kommentar und Zeitstempel.
+  - `Monatsübersicht`: Aggregierte Monatskennzahlen.
 - Exportdateinamen sind auf Gesamtexport ausgelegt, z. B. `haushaltsbuch_gesamt_YYYY-MM-DD.json`.
 
 ### Quality-of-Life-Features
@@ -56,8 +60,8 @@ Neben der operativen Monatsansicht gibt es eine Jahresübersicht, die Trends und
 - Bearbeitungsmodus-Hinweis im Zell-Dialog (klarer Zustand zwischen Neu/Bearbeiten).
 - Einträge werden im Dialog nach letzter Änderung sortiert angezeigt.
 - Lokalisierung für Deutschland:
-- Währungsformat `EUR` (`de-DE`).
-- Monats- und Datumsanzeige im deutschen Format.
+  - Währungsformat `EUR` (`de-DE`).
+  - Monats- und Datumsanzeige im deutschen Format.
 - Sicherheitsabfragen vor Löschaktionen (Einträge/Kategorien/Unterkategorien).
 - Escape-Taste schließt Modal und Struktur-Drawer.
 - Klick auf Overlay schließt Modal/Drawer.
@@ -77,26 +81,45 @@ Neben der operativen Monatsansicht gibt es eine Jahresübersicht, die Trends und
 - SheetJS (`xlsx.full.min.js` via CDN) für XLSX-Export.
 - Browser-`localStorage` als persistente lokale Datenspeicherung.
 
+### Visuals (Font, Farben, Farbverläufe)
+- Font:
+  - Es ist keine explizite Custom-Webfont hinterlegt.
+  - Verwendet wird die Standard-Sans-Serif-Schrift der Tailwind-/Browser-Umgebung (typisch systemnahe UI-Fonts je Betriebssystem).
+- Farbpalette:
+  - Basis-Hintergrund: `paper` `#f8fafc`.
+  - Primäre Akzentfarben aus Tailwind-Config:
+    - `ink` `#111827`
+    - `tide` `#0d9488`
+    - `skyline` `#0f766e`
+  - Weitere häufig genutzte Utility-Farben (Tailwind): `slate`, `emerald`, `amber`, `sky`, `violet`, `rose`.
+- Farbverläufe:
+  - Seitenhintergrund mit zwei radialen Verläufen:
+    - `radial-gradient(circle at 10% 10%, rgba(20, 184, 166, 0.14), transparent 42%)`
+    - `radial-gradient(circle at 90% 90%, rgba(13, 148, 136, 0.12), transparent 46%)`
+  - Sektionszeilen (`.section-row`) mit linearem Verlauf:
+    - `linear-gradient(120deg, #0f766e, #14b8a6)`
+  - Kennzahlen-Badges nutzen je nach Kennzahl zusätzliche Tailwind-Verläufe (z. B. `emerald->teal`, `amber->orange`, `sky->cyan`, `violet->indigo`, `rose->red`).
+
 ### Datenmodell
 - Zentraler Zustand `state` mit Kernbereichen:
-- `version`: Schema-Version.
-- `schema.buckets[]`: Strukturdefinition (Bereiche, Kategorien, Unterkategorien).
-- `months`: Monatsdaten als Map mit Key `YYYY-MM`.
-- Monatsdaten enthalten `entriesBySubcategoryId`, also Eintragslisten je Unterkategorie.
+  - `version`: Schema-Version.
+  - `schema.buckets[]`: Strukturdefinition (Bereiche, Kategorien, Unterkategorien).
+  - `months`: Monatsdaten als Map mit Key `YYYY-MM`.
+  - Monatsdaten enthalten `entriesBySubcategoryId`, also Eintragslisten je Unterkategorie.
 - Ein Eintrag enthält u. a.:
-- `id`
-- `amount`
-- `comment` (optional)
-- `createdAt`
-- `updatedAt`
+  - `id`
+  - `amount`
+  - `comment` (optional)
+  - `createdAt`
+  - `updatedAt`
 
 ### Render- und Event-Konzept
 - Initialisierung über `wireEvents()` und `render()`.
 - `render()` ist zentrale Render-Pipeline und entscheidet anhand von `ui.viewMode` zwischen Monats- und Jahresansicht.
 - Delegierte Event-Handler für dynamische Inhalte:
-- Tabellenzellen.
-- Eintragsaktionen im Modal.
-- Strukturverwaltung im Drawer.
+  - Tabellenzellen.
+  - Eintragsaktionen im Modal.
+  - Strukturverwaltung im Drawer.
 
 ### Persistenz und Datenfluss
 - Laden: `loadState()` liest aus `localStorage`.
@@ -106,24 +129,24 @@ Neben der operativen Monatsansicht gibt es eine Jahresübersicht, die Trends und
 
 ### Berechnungen
 - Monatliche Aggregation über:
-- `computeTotals(monthKey)`
-- `bucketTotal()`
-- `categoryTotal()`
-- `subcategoryTotal()`
+  - `computeTotals(monthKey)`
+  - `bucketTotal()`
+  - `categoryTotal()`
+  - `subcategoryTotal()`
 - Jahresaggregation über `computeYearOverview(year)` inklusive Delta-Berechnung zum Vormonat.
 
 ## 4. Übergabe-Abschnitt für ein anderes LLM (Projektfortführung)
 ### Projektstatus (Stand jetzt)
 - Das Projekt ist eine funktionsfähige SPA ohne Backend in `index.html`.
 - Kernanforderungen aus dem Chat sind implementiert:
-- Zellbasiertes Eintragen/Bearbeiten/Löschen statt großer Formulare.
-- Optionaler Kommentar pro Eintrag.
-- Dynamische Strukturpflege durch Nutzer.
-- Monatsansicht als primäre Arbeitsansicht.
-- Zusätzliche Jahresübersicht (umschaltbar, nicht als Ersatz der Monatsansicht).
-- Vormonatsposten im Zell-Dialog einzeln oder gesammelt übernehmen.
-- JSON-Gesamtimport/-export und XLSX-Gesamtexport.
-- Import/Export soll keine Daten verlieren; JSON-Export enthält den kompletten State.
+  - Zellbasiertes Eintragen/Bearbeiten/Löschen statt großer Formulare.
+  - Optionaler Kommentar pro Eintrag.
+  - Dynamische Strukturpflege durch Nutzer.
+  - Monatsansicht als primäre Arbeitsansicht.
+  - Zusätzliche Jahresübersicht (umschaltbar, nicht als Ersatz der Monatsansicht).
+  - Vormonatsposten im Zell-Dialog einzeln oder gesammelt übernehmen.
+  - JSON-Gesamtimport/-export und XLSX-Gesamtexport.
+  - Import/Export soll keine Daten verlieren; JSON-Export enthält den kompletten State.
 
 ### Wichtige fachliche Anforderungen aus dem Chat
 - Monatsansicht muss erhalten bleiben und darf nicht durch die Jahresansicht ersetzt werden.
@@ -140,11 +163,15 @@ Neben der operativen Monatsansicht gibt es eine Jahresübersicht, die Trends und
 ### Konkrete Implementierungsdetails, die leicht übersehen werden
 - Button-Texte und Dateinamen sind bereits auf „Gesamt“-Logik angepasst.
 - JSON-Import nutzt `normalizeState()` und ist tolerant gegenüber unvollständigen Daten.
+- JSON-Import wurde gezielt für den Fall erweitert, dass im aktuellen Monat Einträge in nutzerdefinierten Kategorien nicht sichtbar waren:
+  - Import nutzt die bisherige lokale Struktur als Fallback (`fallbackBuckets`), um Custom-Kategorien/Subkategorien zu erhalten.
+  - Monats-Keys werden tolerant normalisiert (`YYYY-M` -> `YYYY-MM`), damit aktuelle Monatsdaten nicht verloren gehen.
+  - Falls ein Import Einträge für Subkategorien enthält, die im importierten Schema fehlen, werden diese (wenn im Fallback vorhanden) ins Schema zurückgeführt.
 - Löschungen von Kategorien/Unterkategorien purgen historische Monatsdaten für die betroffenen Unterkategorien.
 - In der Jahresübersicht werden Monate ohne Daten visuell abgeschwächt dargestellt.
 - Delta-Färbung in der Jahresansicht ist semantisch:
-- Ausgaben-Delta <= 0 grün, > 0 rot.
-- Überschuss-Delta >= 0 grün, < 0 rot.
+  - Ausgaben-Delta <= 0 grün, > 0 rot.
+  - Überschuss-Delta >= 0 grün, < 0 rot.
 
 ### Bekannte technische Grenzen
 - Aktuell alles in einer HTML-Datei; keine Modultrennung.
@@ -156,9 +183,9 @@ Neben der operativen Monatsansicht gibt es eine Jahresübersicht, die Trends und
 ### Empfohlene nächste Schritte für Fortführung
 - Code-Aufteilung in Module (`state`, `render`, `importExport`, `calculations`, `ui`).
 - Automatisierte Tests für:
-- Import/Export-Roundtrip.
-- Monats-/Jahresberechnungen.
-- Purge-Verhalten bei Struktur-Löschung.
+  - Import/Export-Roundtrip.
+  - Monats-/Jahresberechnungen.
+  - Purge-Verhalten bei Struktur-Löschung.
 - Optionaler XLSX-Import mit robustem Mapping auf internes Schema.
 - Optional: Duplicate-Erkennung bei „Vormonat übernehmen“ (konfigurierbar).
 - Optional: Filter/Suche in der Jahresansicht und Export nur gefilterter Views.
