@@ -106,7 +106,7 @@
               class="rounded-lg bg-tide px-3 py-2 text-sm font-semibold text-white transition hover:bg-skyline"
               type="button"
             >
-              <i data-lucide="download" class="mr-1 inline-block h-4 w-4"></i>JSON Export
+              <i data-lucide="download" class="mr-1 inline-block h-4 w-4"></i>JSON Gesamtexport
             </button>
 
             <button
@@ -114,14 +114,14 @@
               class="rounded-lg border border-tide/35 bg-white px-3 py-2 text-sm font-semibold text-tide transition hover:bg-tide/5"
               type="button"
             >
-              <i data-lucide="file-spreadsheet" class="mr-1 inline-block h-4 w-4"></i>XLSX Export
+              <i data-lucide="file-spreadsheet" class="mr-1 inline-block h-4 w-4"></i>XLSX Gesamtexport
             </button>
 
             <label
               for="importJsonInput"
               class="cursor-pointer rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
             >
-              <i data-lucide="upload" class="mr-1 inline-block h-4 w-4"></i>JSON Import
+              <i data-lucide="upload" class="mr-1 inline-block h-4 w-4"></i>JSON Gesamtimport
             </label>
             <input id="importJsonInput" type="file" accept="application/json,.json" class="hidden" />
           </div>
@@ -538,7 +538,7 @@
             closeCellModal();
             closeStructure();
             render();
-            alert("JSON erfolgreich importiert. Der Local Storage wurde überschrieben.");
+            alert("JSON erfolgreich importiert. Das komplette Haushaltsbuch im Local Storage wurde überschrieben.");
           } catch (error) {
             console.error(error);
             alert("Import fehlgeschlagen: ungültige JSON-Datei oder nicht unterstützte Struktur.");
@@ -1434,7 +1434,7 @@
       function exportJSON() {
         const json = JSON.stringify(state, null, 2);
         const blob = new Blob([json], { type: "application/json;charset=utf-8" });
-        downloadBlob(blob, `haushaltsbuch_${ui.monthKey}.json`);
+        downloadBlob(blob, `haushaltsbuch_gesamt_${exportDateStamp()}.json`);
       }
 
       function exportXLSX() {
@@ -1505,7 +1505,7 @@
         XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(entriesRows), "Einträge");
         XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(monthRows), "Monatsübersicht");
 
-        XLSX.writeFile(wb, `haushaltsbuch_${ui.monthKey}.xlsx`);
+        XLSX.writeFile(wb, `haushaltsbuch_gesamt_${exportDateStamp()}.xlsx`);
       }
 
       function downloadBlob(blob, filename) {
@@ -1673,6 +1673,14 @@
         if (value > 0) return `+${amount}`;
         if (value < 0) return `-${amount}`;
         return fmtCurrency.format(0);
+      }
+
+      function exportDateStamp() {
+        const now = new Date();
+        const year = now.getFullYear();
+        const month = String(now.getMonth() + 1).padStart(2, "0");
+        const day = String(now.getDate()).padStart(2, "0");
+        return `${year}-${month}-${day}`;
       }
 
       function escapeHtml(value) {
