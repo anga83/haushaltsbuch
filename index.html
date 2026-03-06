@@ -60,6 +60,14 @@
 
           <div class="flex flex-wrap items-center gap-2">
             <button
+              id="openSearch"
+              class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
+              type="button"
+            >
+              <i data-lucide="search" class="mr-1 inline-block h-4 w-4"></i>Suche
+            </button>
+
+            <button
               id="viewToggle"
               class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
               type="button"
@@ -169,6 +177,58 @@
           </div>
         </section>
       </main>
+    </div>
+
+    <div id="searchPopover" class="pointer-events-none fixed inset-0 z-50 hidden bg-slate-900/15 p-4 sm:p-6">
+      <div id="searchPanel" class="pointer-events-auto ml-auto w-full max-w-3xl rounded-2xl border border-slate-200 bg-white shadow-2xl">
+        <div class="flex items-center justify-between border-b border-slate-200 p-4">
+          <div>
+            <h2 class="text-lg font-black text-slate-900">Suche</h2>
+            <p class="text-sm text-slate-600">Direktsuche über Kategorien, Bezeichnung, Kommentar und Betrag.</p>
+          </div>
+          <button id="closeSearch" class="rounded-lg border border-slate-200 p-2 text-slate-500 transition hover:bg-slate-50" type="button">
+            <i data-lucide="x" class="h-4 w-4"></i>
+          </button>
+        </div>
+
+        <div class="space-y-3 border-b border-slate-200 p-4">
+          <div class="grid gap-2 sm:grid-cols-[1fr,auto]">
+            <input
+              id="searchQuery"
+              type="text"
+              placeholder="Suchbegriff (Kategorie, Titel, Kommentar, Betrag)"
+              class="rounded-lg border border-slate-200 px-3 py-2 text-sm"
+            />
+            <button id="clearSearch" type="button" class="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+              Zurücksetzen
+            </button>
+          </div>
+
+          <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <label for="searchCategory" class="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-500">Kategorie</label>
+              <select id="searchCategory" class="w-full rounded-lg border border-slate-200 px-2 py-2 text-sm"></select>
+            </div>
+            <div>
+              <label for="searchSubcategory" class="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-500">Unterkategorie</label>
+              <select id="searchSubcategory" class="w-full rounded-lg border border-slate-200 px-2 py-2 text-sm"></select>
+            </div>
+            <div>
+              <label for="searchFromMonth" class="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-500">Von Monat</label>
+              <input id="searchFromMonth" type="month" class="w-full rounded-lg border border-slate-200 px-2 py-2 text-sm" />
+            </div>
+            <div>
+              <label for="searchToMonth" class="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-500">Bis Monat</label>
+              <input id="searchToMonth" type="month" class="w-full rounded-lg border border-slate-200 px-2 py-2 text-sm" />
+            </div>
+          </div>
+        </div>
+
+        <div class="max-h-[58vh] overflow-y-auto p-4">
+          <div id="searchMeta" class="mb-2 text-xs font-semibold text-slate-500"></div>
+          <div id="searchResults" class="space-y-2"></div>
+        </div>
+      </div>
     </div>
 
     <div id="cellModal" class="pointer-events-none fixed inset-0 z-40 hidden items-end justify-center bg-slate-900/40 p-4 sm:items-center">
@@ -372,6 +432,14 @@
         viewMode: "month",
         activeCell: null,
         editingEntryId: null,
+        search: {
+          open: false,
+          query: "",
+          categoryId: "",
+          subcategoryId: "",
+          fromMonth: "",
+          toMonth: "",
+        },
       };
 
       let state = loadState();
@@ -385,6 +453,15 @@
       const yearHeadline = document.getElementById("yearHeadline");
       const yearBody = document.getElementById("yearBody");
       const viewToggle = document.getElementById("viewToggle");
+      const searchPopover = document.getElementById("searchPopover");
+      const searchPanel = document.getElementById("searchPanel");
+      const searchQuery = document.getElementById("searchQuery");
+      const searchCategory = document.getElementById("searchCategory");
+      const searchSubcategory = document.getElementById("searchSubcategory");
+      const searchFromMonth = document.getElementById("searchFromMonth");
+      const searchToMonth = document.getElementById("searchToMonth");
+      const searchMeta = document.getElementById("searchMeta");
+      const searchResults = document.getElementById("searchResults");
       const cellModal = document.getElementById("cellModal");
       const cellModalTitle = document.getElementById("cellModalTitle");
       const cellModalSubtitle = document.getElementById("cellModalSubtitle");
@@ -401,6 +478,48 @@
       render();
 
       function wireEvents() {
+        document.getElementById("openSearch").addEventListener("click", openSearchPopover);
+        document.getElementById("closeSearch").addEventListener("click", closeSearchPopover);
+
+        searchPopover.addEventListener("click", (event) => {
+          if (event.target === searchPopover) closeSearchPopover();
+        });
+
+        document.getElementById("clearSearch").addEventListener("click", () => {
+          ui.search.query = "";
+          ui.search.categoryId = "";
+          ui.search.subcategoryId = "";
+          ui.search.fromMonth = "";
+          ui.search.toMonth = "";
+          renderSearchPopover();
+        });
+
+        searchQuery.addEventListener("input", (event) => {
+          ui.search.query = event.target.value || "";
+          renderSearchResults();
+        });
+
+        searchCategory.addEventListener("change", (event) => {
+          ui.search.categoryId = event.target.value || "";
+          ui.search.subcategoryId = "";
+          renderSearchPopover();
+        });
+
+        searchSubcategory.addEventListener("change", (event) => {
+          ui.search.subcategoryId = event.target.value || "";
+          renderSearchResults();
+        });
+
+        searchFromMonth.addEventListener("change", (event) => {
+          ui.search.fromMonth = event.target.value || "";
+          renderSearchResults();
+        });
+
+        searchToMonth.addEventListener("change", (event) => {
+          ui.search.toMonth = event.target.value || "";
+          renderSearchResults();
+        });
+
         viewToggle.addEventListener("click", () => {
           ui.viewMode = ui.viewMode === "month" ? "year" : "month";
           closeCellModal();
@@ -551,6 +670,7 @@
           if (event.key === "Escape") {
             closeCellModal();
             closeStructure();
+            closeSearchPopover();
           }
         });
       }
@@ -571,6 +691,7 @@
         }
 
         renderStructureDrawer();
+        renderSearchPopover();
 
         if (ui.activeCell && ui.viewMode === "month") {
           renderCellModal();
@@ -603,6 +724,209 @@
         yearView.classList.toggle("hidden", !isYear);
       }
 
+      function openSearchPopover() {
+        ui.search.open = true;
+        renderSearchPopover();
+        setTimeout(() => searchQuery.focus(), 0);
+      }
+
+      function closeSearchPopover() {
+        ui.search.open = false;
+        searchPopover.classList.add("hidden", "pointer-events-none");
+        searchPopover.classList.remove("pointer-events-auto");
+      }
+
+      function renderSearchPopover() {
+        searchQuery.value = ui.search.query;
+        searchFromMonth.value = ui.search.fromMonth;
+        searchToMonth.value = ui.search.toMonth;
+
+        renderSearchCategoryOptions();
+        renderSearchSubcategoryOptions();
+        renderSearchResults();
+
+        if (ui.search.open) {
+          searchPopover.classList.remove("hidden", "pointer-events-none");
+          searchPopover.classList.add("pointer-events-auto");
+        } else {
+          searchPopover.classList.add("hidden", "pointer-events-none");
+          searchPopover.classList.remove("pointer-events-auto");
+        }
+      }
+
+      function renderSearchCategoryOptions() {
+        const options = ['<option value="">Alle Kategorien</option>'];
+        const validCategoryIds = new Set();
+
+        for (const bucket of state.schema.buckets) {
+          for (const category of bucket.categories) {
+            validCategoryIds.add(category.id);
+            options.push(
+              `<option value="${escapeHtml(category.id)}">${escapeHtml(`${bucket.title} › ${category.title}`)}</option>`,
+            );
+          }
+        }
+
+        if (ui.search.categoryId && !validCategoryIds.has(ui.search.categoryId)) {
+          ui.search.categoryId = "";
+          ui.search.subcategoryId = "";
+        }
+
+        searchCategory.innerHTML = options.join("");
+        searchCategory.value = ui.search.categoryId;
+      }
+
+      function renderSearchSubcategoryOptions() {
+        const options = ['<option value="">Alle Unterkategorien</option>'];
+        const validSubcategoryIds = new Set();
+        const categoryFilter = ui.search.categoryId;
+
+        for (const bucket of state.schema.buckets) {
+          for (const category of bucket.categories) {
+            if (categoryFilter && category.id !== categoryFilter) continue;
+            for (const subcategory of category.subcategories) {
+              validSubcategoryIds.add(subcategory.id);
+              const label = `${bucket.title} › ${category.title} › ${subcategory.title}`;
+              options.push(`<option value="${escapeHtml(subcategory.id)}">${escapeHtml(label)}</option>`);
+            }
+          }
+        }
+
+        if (ui.search.subcategoryId && !validSubcategoryIds.has(ui.search.subcategoryId)) {
+          ui.search.subcategoryId = "";
+        }
+
+        searchSubcategory.innerHTML = options.join("");
+        searchSubcategory.value = ui.search.subcategoryId;
+      }
+
+      function renderSearchResults() {
+        const query = normalizeText(ui.search.query);
+        const rows = collectSearchEntries();
+
+        const fromMonthRaw = normalizeMonthKey(ui.search.fromMonth);
+        const toMonthRaw = normalizeMonthKey(ui.search.toMonth);
+        const rangeStart = fromMonthRaw && toMonthRaw ? (fromMonthRaw <= toMonthRaw ? fromMonthRaw : toMonthRaw) : fromMonthRaw || toMonthRaw || "";
+        const rangeEnd = fromMonthRaw && toMonthRaw ? (fromMonthRaw <= toMonthRaw ? toMonthRaw : fromMonthRaw) : fromMonthRaw || toMonthRaw || "";
+
+        const filtered = rows.filter((row) => {
+          if (ui.search.categoryId && row.categoryId !== ui.search.categoryId) return false;
+          if (ui.search.subcategoryId && row.subcategoryId !== ui.search.subcategoryId) return false;
+          if (rangeStart && row.monthKey < rangeStart) return false;
+          if (rangeEnd && row.monthKey > rangeEnd) return false;
+
+          if (!query) return true;
+          return row.searchIndex.includes(query);
+        });
+
+        const grouped = groupSearchMatches(filtered);
+        searchMeta.textContent = `${grouped.length} Gruppen · ${filtered.length} Treffer`;
+
+        if (grouped.length === 0) {
+          searchResults.innerHTML = '<div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500">Keine Treffer für die aktuellen Suchkriterien.</div>';
+          return;
+        }
+
+        searchResults.innerHTML = grouped
+          .map((group) => {
+            const monthRange = group.firstMonth === group.lastMonth ? humanMonth(group.firstMonth) : `${humanMonth(group.firstMonth)} – ${humanMonth(group.lastMonth)}`;
+            const commentText =
+              group.commentSet.size === 0
+                ? ""
+                : group.commentSet.size === 1
+                  ? escapeHtml([...group.commentSet][0])
+                  : `${group.commentSet.size} unterschiedliche Kommentare`;
+
+            return `
+              <article class="rounded-xl border border-slate-200 p-3">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p class="text-sm font-black text-slate-900">${escapeHtml(group.fullTitle)}</p>
+                    <p class="text-sm font-semibold text-slate-700">${escapeHtml(fmtCurrency.format(group.amount))}</p>
+                    <p class="mt-1 text-xs font-semibold text-slate-500">${escapeHtml(monthRange)}</p>
+                    ${commentText ? `<p class="mt-1 text-xs text-slate-500">${commentText}</p>` : ""}
+                  </div>
+                  <span class="inline-flex items-center rounded-full border border-tide/30 bg-tide/10 px-2 py-0.5 text-xs font-black text-skyline">${group.count}x</span>
+                </div>
+              </article>
+            `;
+          })
+          .join("");
+      }
+
+      function collectSearchEntries() {
+        const rows = [];
+
+        for (const [monthKey, monthData] of Object.entries(state.months)) {
+          const normalizedMonth = normalizeMonthKey(monthKey);
+          if (!normalizedMonth) continue;
+
+          const map = monthData?.entriesBySubcategoryId;
+          if (!map || typeof map !== "object") continue;
+
+          for (const [subcategoryId, entries] of Object.entries(map)) {
+            if (!Array.isArray(entries)) continue;
+            const meta = findSubcategory(subcategoryId);
+            const bucketTitle = meta?.bucket.title || "Unbekannter Bereich";
+            const categoryTitle = meta?.category.title || "Unbekannte Kategorie";
+            const subcategoryTitle = meta?.subcategory.title || "Unbekannte Unterkategorie";
+            const fullTitle = `${bucketTitle} › ${categoryTitle} › ${subcategoryTitle}`;
+
+            for (const entry of entries) {
+              const amount = Number(entry.amount || 0);
+              const comment = typeof entry.comment === "string" ? entry.comment : "";
+              const amountTokens = [String(amount), amount.toFixed(2), amount.toFixed(2).replace(".", ","), fmtCurrency.format(amount)];
+              const searchIndex = normalizeText(
+                `${bucketTitle} ${categoryTitle} ${subcategoryTitle} ${fullTitle} ${comment} ${amountTokens.join(" ")}`,
+              );
+
+              rows.push({
+                monthKey: normalizedMonth,
+                bucketId: meta?.bucket.id || "",
+                categoryId: meta?.category.id || "",
+                subcategoryId,
+                fullTitle,
+                amount,
+                comment,
+                searchIndex,
+              });
+            }
+          }
+        }
+
+        return rows;
+      }
+
+      function groupSearchMatches(rows) {
+        const map = new Map();
+
+        for (const row of rows) {
+          const key = `${row.fullTitle.toLowerCase()}__${row.amount.toFixed(2)}`;
+          let group = map.get(key);
+          if (!group) {
+            group = {
+              fullTitle: row.fullTitle,
+              amount: row.amount,
+              count: 0,
+              firstMonth: row.monthKey,
+              lastMonth: row.monthKey,
+              commentSet: new Set(),
+            };
+            map.set(key, group);
+          }
+
+          group.count += 1;
+          if (row.monthKey < group.firstMonth) group.firstMonth = row.monthKey;
+          if (row.monthKey > group.lastMonth) group.lastMonth = row.monthKey;
+          if (row.comment.trim()) group.commentSet.add(row.comment.trim());
+        }
+
+        return Array.from(map.values()).sort((a, b) => {
+          if (a.lastMonth === b.lastMonth) return b.count - a.count;
+          return a.lastMonth < b.lastMonth ? 1 : -1;
+        });
+      }
+
       function renderCards(totals) {
         const cardData = [
           {
@@ -610,24 +934,28 @@
             value: fmtCurrency.format(totals.incomeTotal),
             color: "from-emerald-500 to-teal-500",
             text: "text-emerald-700",
+            icon: "wallet",
           },
           {
             title: "Gesamte Ausgaben",
             value: fmtCurrency.format(totals.expenseTotal),
             color: "from-amber-500 to-orange-500",
             text: "text-orange-700",
+            icon: "receipt",
           },
           {
             title: "Fixe Ausgaben",
             value: `${fmtCurrency.format(totals.fixedTotal)} (${pct(totals.fixedShareOfExpenses)})`,
             color: "from-sky-500 to-cyan-500",
             text: "text-sky-700",
+            icon: "lock",
           },
           {
             title: "Monatlicher Überschuss",
             value: fmtCurrency.format(totals.surplus),
             color: totals.surplus >= 0 ? "from-violet-500 to-indigo-500" : "from-rose-500 to-red-500",
             text: totals.surplus >= 0 ? "text-violet-700" : "text-rose-700",
+            icon: "scale",
           },
         ];
 
@@ -635,7 +963,12 @@
           .map(
             (card) => `
             <article class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-              <div class="mb-2 inline-flex rounded-full bg-gradient-to-r ${card.color} px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-white">${card.title}</div>
+              <div class="mb-2 flex items-center justify-between gap-2">
+                <div class="inline-flex rounded-full bg-gradient-to-r ${card.color} px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-white">${card.title}</div>
+                <span class="inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600">
+                  <i data-lucide="${card.icon}" class="h-4 w-4"></i>
+                </span>
+              </div>
               <p class="text-lg font-black ${card.text}">${escapeHtml(card.value)}</p>
             </article>
           `,
@@ -1760,6 +2093,14 @@
         if (!Number.isInteger(month) || month < 1 || month > 12) return null;
 
         return `${match[1]}-${String(month).padStart(2, "0")}`;
+      }
+
+      function normalizeText(value) {
+        return String(value || "")
+          .toLowerCase()
+          .normalize("NFKD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .trim();
       }
 
       function stringOrFallback(value, fallback) {
