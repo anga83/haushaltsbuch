@@ -7,6 +7,8 @@ Alle Daten werden lokal im Browser gespeichert (`localStorage`). Zusätzlich gib
 
 Neben der operativen Monatsansicht gibt es eine Jahresübersicht, die Trends und Veränderungen über den Jahresverlauf sichtbar macht, ohne den Fokus auf Dateneingabe zu legen.
 
+Zusätzlich steht eine globale Suche als Popover zur Verfügung. Sie durchsucht dynamisch alle Monate und alle Buchungsparameter, unterstützt Filter (hierarchische Kategorie und Zeitraum) und fasst wiederkehrende Treffer automatisch gruppiert zusammen.
+
 ## 2. Features (von Haupt-Features bis Quality-of-Life)
 ### Haupt-Features
 - Monatsbasierte Haushaltsführung mit Einnahmen und Ausgaben.
@@ -31,6 +33,17 @@ Neben der operativen Monatsansicht gibt es eine Jahresübersicht, die Trends und
   - Monatswerte für Einnahmen, fixe/variable Ausgaben, Gesamtausgaben, Überschuss.
   - Delta-Spalten (`Δ Ausgaben`, `Δ Überschuss`) zum Vormonat.
   - Jahressumme und durchschnittlicher Überschuss pro Monat.
+- Globale Suche als Popover:
+  - Öffnen über Such-Button in der Toolbar.
+  - Live-Treffer während der Eingabe (ohne separaten Submit).
+  - Suche über Kategorie, Unterkategorie/Bezeichnung, Kommentar und Betrag.
+  - Trefferanzeige mit vollständigem Titel, Betrag, Monatsspanne und ggf. Kommentar.
+  - Gruppierung wiederkehrender Buchungen: gleiche Bezeichnung + gleicher Betrag werden monatsübergreifend zusammengefasst.
+  - Gruppenkarten zeigen Anzahl als Badge (`x` Treffer) und Zeitraum (`Monat 20xx – Monat 20xx`).
+- Hierarchische Filter in der Suche:
+  - Kategorie-Filter (ganze Kategorie).
+  - Unterkategorie-Filter (feingranular innerhalb/über Kategorien).
+  - Zeitraum-Filter über `Von Monat` / `Bis Monat`.
 - Vormonat-Übernahme im Zell-Dialog:
   - Einzelnen Vormonatsposten in den aktuellen Monat kopieren (inkl. Kommentar).
   - Alle Vormonatsposten für die Zelle in einem Klick übernehmen.
@@ -56,6 +69,11 @@ Neben der operativen Monatsansicht gibt es eine Jahresübersicht, die Trends und
 ### Quality-of-Life-Features
 - Responsive UI (Desktop/Mobil) mit klarer, moderner Oberfläche.
 - Farbige Kennzahlenkarten für zentrale Finanzindikatoren.
+- KPI-Tiles mit Lucide-Icons:
+  - `Gesamte Einnahmen` → `wallet`
+  - `Gesamte Ausgaben` → `receipt`
+  - `Fixe Ausgaben` → `lock`
+  - `Monatlicher Überschuss` → `scale`
 - Eintragszellen zeigen gleichzeitig Summe und Anzahl der Einträge.
 - Bearbeitungsmodus-Hinweis im Zell-Dialog (klarer Zustand zwischen Neu/Bearbeiten).
 - Einträge werden im Dialog nach letzter Änderung sortiert angezeigt.
@@ -120,12 +138,24 @@ Neben der operativen Monatsansicht gibt es eine Jahresübersicht, die Trends und
   - Tabellenzellen.
   - Eintragsaktionen im Modal.
   - Strukturverwaltung im Drawer.
+  - Sucheingaben/Filter im Such-Popover.
 
 ### Persistenz und Datenfluss
 - Laden: `loadState()` liest aus `localStorage`.
 - Absicherung: `normalizeState()` + `normalizeBuckets()` + `normalizeMonths()` sorgen für konsistente Struktur.
 - Speichern: `saveState()` schreibt den vollständigen Zustand zurück.
 - Import: JSON wird geparst, normalisiert und vollständig als neuer Zustand übernommen.
+
+### Suche und Treffermodell
+- Suchzustand liegt in `ui.search` (Open-Status, Query, Kategorie-/Unterkategorie-Filter, Zeitraum).
+- Suchdaten werden aus allen Monaten aggregiert (`state.months[*].entriesBySubcategoryId`).
+- Suchindex pro Eintrag enthält:
+  - Bereich/Kategorie/Unterkategorie
+  - Vollständigen Pfad-Titel
+  - Kommentar
+  - Betrag in mehreren Token-Formaten (z. B. `1234.56`, `1234,56`, formatiert als EUR)
+- Normalisierung der Suchtexte über `normalizeText()` (Kleinbuchstaben, Unicode-Normalisierung, diakritikfrei).
+- Gruppierung der Treffer über Schlüssel `fullTitle + amount(2 Nachkommastellen)`.
 
 ### Berechnungen
 - Monatliche Aggregation über:
@@ -145,6 +175,8 @@ Neben der operativen Monatsansicht gibt es eine Jahresübersicht, die Trends und
   - Monatsansicht als primäre Arbeitsansicht.
   - Zusätzliche Jahresübersicht (umschaltbar, nicht als Ersatz der Monatsansicht).
   - Vormonatsposten im Zell-Dialog einzeln oder gesammelt übernehmen.
+  - Such-Popover mit Live-Suche, Filterung und gruppierten Treffern.
+  - Hierarchische Suchfilter (Kategorie/Unterkategorie) und Zeitraumauswahl.
   - JSON-Gesamtimport/-export und XLSX-Gesamtexport.
   - Import/Export soll keine Daten verlieren; JSON-Export enthält den kompletten State.
 
@@ -153,6 +185,8 @@ Neben der operativen Monatsansicht gibt es eine Jahresübersicht, die Trends und
 - Jahresansicht dient Überblick/Trend, nicht primär Dateneingabe.
 - Interaktion soll intuitiv und zellorientiert sein.
 - Nutzer möchte keine Formular-Hölle.
+- Suche soll direkt während des Tippens Ergebnisse liefern.
+- Treffer sollen bei wiederkehrenden Zahlungen gruppiert statt einzeln angezeigt werden.
 - Struktur muss dynamisch anpassbar bleiben (Kategorien/Unterkategorien).
 - Datenhaltung aktuell lokal im Browser (`localStorage`).
 - Import aktuell nur JSON erforderlich.
@@ -162,6 +196,7 @@ Neben der operativen Monatsansicht gibt es eine Jahresübersicht, die Trends und
 
 ### Konkrete Implementierungsdetails, die leicht übersehen werden
 - Button-Texte und Dateinamen sind bereits auf „Gesamt“-Logik angepasst.
+- KPI-Tiles nutzen Lucide-Icons (`wallet`, `receipt`, `lock`, `scale`).
 - JSON-Import nutzt `normalizeState()` und ist tolerant gegenüber unvollständigen Daten.
 - JSON-Import wurde gezielt für den Fall erweitert, dass im aktuellen Monat Einträge in nutzerdefinierten Kategorien nicht sichtbar waren:
   - Import nutzt die bisherige lokale Struktur als Fallback (`fallbackBuckets`), um Custom-Kategorien/Subkategorien zu erhalten.
@@ -169,6 +204,8 @@ Neben der operativen Monatsansicht gibt es eine Jahresübersicht, die Trends und
   - Falls ein Import Einträge für Subkategorien enthält, die im importierten Schema fehlen, werden diese (wenn im Fallback vorhanden) ins Schema zurückgeführt.
 - Löschungen von Kategorien/Unterkategorien purgen historische Monatsdaten für die betroffenen Unterkategorien.
 - In der Jahresübersicht werden Monate ohne Daten visuell abgeschwächt dargestellt.
+- Suchtreffer werden gruppiert nach `vollständigem Titel + Betrag`.
+- Suchfilter sind kombinierbar (Query + Kategorie + Unterkategorie + Zeitraum).
 - Delta-Färbung in der Jahresansicht ist semantisch:
   - Ausgaben-Delta <= 0 grün, > 0 rot.
   - Überschuss-Delta >= 0 grün, < 0 rot.
